@@ -31,7 +31,7 @@ Tài liệu này đi theo thứ tự bạn thường dùng: mở app → xem →
 
 **Yêu cầu:** macOS 15 trở lên. App mới được kiểm thử trên máy Apple Silicon (M1, M2, M3…); máy Intel chưa được thử.
 
-1. Mở file `MacPlayer-0.22.14.dmg` (hoặc giải nén file `.zip`).
+1. Mở file `MacPlayer-0.23.0.dmg` (hoặc giải nén file `.zip`).
 2. Kéo **MacPlayer** vào thư mục **Applications**.
 3. Lần đầu mở, macOS có thể chặn vì app chưa được Apple kiểm duyệt (notarize). Chuột phải vào MacPlayer ▸ **Mở**, hoặc vào **Cài đặt hệ thống ▸ Quyền riêng tư & Bảo mật ▸ Vẫn mở**.
 
@@ -65,7 +65,7 @@ Về Trang chủ bất cứ lúc nào: ⇧⌘H hoặc nút 🏠 ở góc trên. 
 
 ### Cài đặt (⌘,)
 
-- **Phát:** số giây mỗi lần tua bằng mũi tên (và ⇧ + mũi tên), số giây mỗi ảnh khi trình chiếu, giữ cao độ giọng khi đổi tốc độ, giữ cửa sổ luôn nằm trên, nhớ vị trí đã xem từng video và cách mở lại (hỏi / luôn xem tiếp / luôn xem từ đầu), xoá lịch sử vị trí.
+- **Phát:** số giây mỗi lần tua bằng mũi tên (và ⇧ + mũi tên), số giây mỗi ảnh khi trình chiếu, giữ cao độ giọng khi đổi tốc độ, tự nổi video đang phát thành cửa sổ nhỏ khi chuyển sang ứng dụng/cửa sổ khác (hình trong hình, bật sẵn), giữ cửa sổ luôn nằm trên, nhớ vị trí đã xem từng video và cách mở lại (hỏi / luôn xem tiếp / luôn xem từ đầu), xoá lịch sử vị trí.
 - **Lưu trữ:** chữ thêm vào tên bản sao.
 - **Bộ nhớ:** số lượt xuất chạy cùng lúc, dung lượng dữ liệu khôi phục và nút xoá dữ liệu khôi phục.
 - **Quyền riêng tư** và **Phím tắt**.
@@ -83,6 +83,17 @@ Bấm đúp file trong Finder, chuột phải ▸ **Mở bằng ▸ MacPlayer**,
 ### Điều khiển khi phát
 
 Space phát/dừng · ← → tua (⇧ để tua dài) · `,` `.` lùi/tiến một khung · `-` `=` chậm/nhanh hơn · F toàn màn hình · J lùi, K dừng, L tiến. Có nút chọn tốc độ, lặp lại và âm lượng.
+
+### Hình trong hình (cửa sổ nổi)
+
+Video đang phát có thể thu thành một **cửa sổ nhỏ nổi trên mọi ứng dụng** (cả khi ứng dụng khác đang toàn màn hình, ở mọi màn hình ảo) để vừa xem vừa làm việc khác. Phim chạy liền, không giật, giữ nguyên màu, chữ và hiệu ứng của dự án.
+
+- **Tự bật:** đang phát video mà chuyển sang ứng dụng khác, sang một cửa sổ MacPlayer khác, hoặc thu cửa sổ xuống Dock, video tự nổi ra góc màn hình.
+- **Tự trả về:** quay lại cửa sổ cũ là cửa sổ nổi tự đóng, video tiếp tục phát trong cửa sổ.
+- **Bật bằng tay:** nút **Hình trong hình** cạnh nút âm lượng, menu **Xem ▸ Hình trong hình** (⌃⌘P), hoặc **chuột phải lên hình**. Bật bằng tay thì cửa sổ nổi ở lại đến khi bạn đóng.
+- **Trên cửa sổ nổi:** đưa chuột vào để hiện nút **phát/tạm dừng**, **về lại cửa sổ** (góc phải) và **đóng** (góc trái; đóng là tạm dừng video). Nhấp đúp cũng về lại cửa sổ; phím Space phát/dừng.
+- **Kéo** đi đâu cũng được, thả ra là tự hít vào **góc gần nhất**; **kéo mép** để đổi cỡ (giữ đúng khung hình video). Kích thước và góc được **nhớ riêng cho từng trang web** (theo tên miền link) và cho các file trên máy.
+- Không áp dụng cho nhạc và ảnh. Tắt chế độ tự bật trong **Cài đặt (⌘,) ▸ Phát**.
 
 ### Nhạc
 
@@ -536,6 +547,7 @@ Các phím một chữ chỉ hoạt động khi bạn không đang gõ trong ô 
 |---|---|
 | ⌘1 / ⌘2 | Danh sách phát / Dự án |
 | ⇧⌘H | Trang chủ |
+| ⌃⌘P | Hình trong hình (bật/tắt cửa sổ nổi) |
 | ⌘N | Dự án mới (ở màn hình Chỉnh sửa) |
 | ⌥⌘N | Cửa sổ mới |
 | ⇧⌘N | Danh sách phát mới |

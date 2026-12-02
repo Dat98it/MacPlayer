@@ -1820,3 +1820,10 @@
 "End of half %d" = "Hết hiệp %d";
 "Dangerous moment %d" = "Pha nguy hiểm %d";
 "Best play %d" = "Pha bóng hay %d";
+
+/* Picture in picture (0.23.0) */
+"Picture in Picture" = "Hình trong hình";
+"Exit Picture in Picture" = "Thoát hình trong hình";
+"Back to the window" = "Về lại cửa sổ";
+"Picture in Picture (⌃⌘P)" = "Hình trong hình (⌃⌘P)";
+"Float the playing video in a small window when I switch to another app or window" = "Tự nổi video đang phát thành cửa sổ nhỏ khi chuyển sang ứng dụng hoặc cửa sổ khác";

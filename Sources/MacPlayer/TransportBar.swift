@@ -91,6 +91,9 @@ struct TransportBar: View {
             if !compact {
                 Slider(value: Binding(get: { Double(player.volume) }, set: { player.volume = Float($0) }), in: 0...1).frame(width: 70).accessibilityLabel(L("Volume"))
             }
+            if !session.isSoundOnly && !session.isPhoto {
+                btn("pip.enter", L("Picture in Picture (⌃⌘P)")) { (NSApp.delegate as? AppDelegate)?.togglePictureInPicture(for: session) }
+            }
 
             if session.isProject {
                 Divider().frame(height: 18)

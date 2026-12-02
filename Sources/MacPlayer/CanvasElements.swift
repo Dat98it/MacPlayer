@@ -683,7 +683,11 @@ final class InlineTextField: NSTextField {
 /// The menu for things on the picture (right click): what can be done with what is selected.
 @MainActor
 func canvasMenu(_ s: EditorSession) -> NSMenu? {
-    guard !s.canvasSelection.isEmpty else { return nil }
+    // Nothing selected on the picture: only picture in picture (0.23.0).
+    guard !s.canvasSelection.isEmpty else {
+        guard let pip = PiPMenu.item(for: s) else { return nil }
+        let m = NSMenu(); m.autoenablesItems = false; m.addItem(pip); return m
+    }
     let m = NSMenu()
     func add(_ title: String, _ key: String = "", _ mods: NSEvent.ModifierFlags = [.command], enabled: Bool = true, _ action: @escaping () -> Void) {
         let item = NSMenuItem(title: title, action: #selector(CanvasMenuTarget.run(_:)), keyEquivalent: key)
@@ -703,6 +707,7 @@ func canvasMenu(_ s: EditorSession) -> NSMenu? {
     add(L("Bring Forward"), "]", [.command, .option], enabled: s.canArrange(.forward)) { s.arrange(.forward) }
     add(L("Send Backward"), "[", [.command, .option], enabled: s.canArrange(.backward)) { s.arrange(.backward) }
     add(L("Send to Back"), "[", [.command, .option, .shift], enabled: s.canArrange(.toBack)) { s.arrange(.toBack) }
+    if let pip = PiPMenu.item(for: s) { m.addItem(.separator()); m.addItem(pip) }
     return m
 }
 

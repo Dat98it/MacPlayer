@@ -520,9 +520,41 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
                         case "lang": LanguageState.shared.set(AppLanguage(rawValue: f[1]) ?? .system)
                         case "wait": try? await Task.sleep(nanoseconds: UInt64((Double(f[1]) ?? 1) * 1e9))
                         case "quit": NSApp.terminate(nil)   // saves and quits as ⌘Q does, once the steps before it are done
+                        // Picture in picture (0.23.0). "pipmenu" goes through View ▸ Picture in Picture; "pipkey"/"pipleave"/"pipother"
+                        // are what the window and app notifications call (this window became key / the app was left / another window
+                        // became key); "pipdrag:dx,dy" and "pipsize:w" move or size the floating window as a drag would, then let go;
+                        // "pipshot:<png>" captures only that window; "pipright" lists the right-click menu; "pipclose" is its × button.
+                        case "play": s.player.play()
+                        case "pause": s.player.pause()
+                        case "pipmenu":
+                            if let item = NSApp.mainMenu?.items.compactMap(\.submenu).flatMap(\.items).first(where: { $0.action == #selector(togglePictureInPicture(_:)) }), let m = item.menu {
+                                m.update(); print("DEV_PIP menu \"\(item.title)\" enabled \(item.isEnabled) key ⌃⌘\(item.keyEquivalent)")
+                                if item.isEnabled { m.performActionForItem(at: m.index(of: item)) }
+                            }
+                        case "pipkey": if let w { PiPController.shared.windowBecameKey(w) }
+                        case "pipleave": PiPController.shared.appResignedActive()
+                        case "pipother": PiPController.shared.windowBecameKey(newWindow(show: false))
+                        case "pipdrag":
+                            if let p = PiPController.shared.panel, f.count > 1 { let d = f[1].split(separator: ",").compactMap { Double($0) }
+                                if d.count == 2 { p.setFrameOrigin(NSPoint(x: p.frame.minX + d[0], y: p.frame.minY + d[1])) }
+                                print(String(format: "DEV_PIP let go at %.0f,%.0f", p.frame.minX, p.frame.minY)); PiPController.shared.snapToCorner(animate: false) }
+                        case "pipsize":
+                            if let p = PiPController.shared.panel, f.count > 1, let nw = Double(f[1]) {
+                                p.setFrame(NSRect(x: p.frame.minX, y: p.frame.minY, width: nw, height: nw / (p.frame.width / p.frame.height)), display: true)
+                                PiPController.shared.snapToCorner(animate: false) }
+                        case "pipshot":
+                            if let p = PiPController.shared.panel, f.count > 1 {
+                                let t = Process(); t.executableURL = URL(fileURLWithPath: "/usr/sbin/screencapture"); t.arguments = ["-x", "-o", "-l", String(p.windowNumber), f[1]]
+                                try? t.run(); t.waitUntilExit() }
+                        case "pipright": print("DEV_PIP right-click menu: \(canvasMenu(s)?.items.map(\.title) ?? [])")
+                        case "pipclose": PiPController.shared.close(pause: true)
+                        case "pipback": PiPController.shared.returnToWindow()
                         default: break
                         }
                         try? await Task.sleep(nanoseconds: 1_000_000_000)
+                        if f[0].hasPrefix("pip") || f[0] == "play" || f[0] == "pause" {
+                            print("DEV_PIP \(step): \(PiPController.shared.debugState) | playing \(s.player.isPlaying) | auto setting \(PiPController.shared.automaticEnabled)")
+                        }
                         dump(step)
                     }
                 }
@@ -902,6 +934,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
     @objc func nextVideo(_ sender: Any?) { playlists.advance(auto: false) }
     @objc func previousVideo(_ sender: Any?) { playlists.previous() }
     @objc func toggleFullScreen(_ sender: Any?) { active?.window?.toggleFullScreen(nil) }
+    /// The playing video in a small window above every other (0.23.0); again: back into its window.
+    @objc func togglePictureInPicture(_ sender: Any?) {
+        let pip = PiPController.shared
+        if let c = active, c.session.map(PiPController.hasPicture) == true { pip.toggle(for: c) } else if pip.isOpen { pip.returnToWindow() }
+    }
+    func togglePictureInPicture(for s: EditorSession) {
+        if let c = controllers.first(where: { $0.session === s }) { PiPController.shared.toggle(for: c) }
+    }
+    func applicationDidResignActive(_ notification: Notification) { PiPController.shared.appResignedActive() }
     @objc func toggleSidebar(_ sender: Any?) { active?.toggleSidebar() }
     @objc func toggleInspector(_ sender: Any?) { active?.toggleInspector() }
     @objc func zoomTimelineIn(_ sender: Any?) { active?.window?.contentView.flatMap { findTimeline($0) }?.zoomIn() }
@@ -928,6 +969,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
         let route = active?.route ?? .home
         let editing = route == .projects || route == .editor
         switch item.action {
+        case #selector(togglePictureInPicture(_:)):
+            let pip = PiPController.shared, own = active.map { pip.owner === $0 && pip.isOpen } ?? false
+            item.title = own ? L("Exit Picture in Picture") : L("Picture in Picture")
+            return own || s.map(PiPController.hasPicture) == true || pip.isOpen
         case #selector(newAction(_:)): item.title = editing ? L("New Project…") : L("New Window"); return true
         case #selector(openDocument(_:)): item.title = editing ? L("Open Project…") : L("Open…"); return true
         case #selector(renameCurrentFile(_:)), #selector(trashCurrentFile(_:)), #selector(editCurrentFile(_:)): return s?.role == .viewer && s?.localFileURL != nil
@@ -1077,6 +1122,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
         add(view, L("Zoom Timeline Out"), #selector(zoomTimelineOut(_:)), "-", [.command])
         view.addItem(.separator())
         add(view, L("Enter Full Screen   F"), #selector(toggleFullScreen(_:)), "f", [.command, .control])
+        add(view, L("Picture in Picture"), #selector(togglePictureInPicture(_:)), "p", [.command, .control])
 
         let window = top(L("Window"))
         add(window, L("Minimize"), #selector(NSWindow.performMiniaturize(_:)), "m", firstResponder: true)

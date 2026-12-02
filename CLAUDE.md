@@ -224,6 +224,25 @@ save, an Advanced disclosure; buttons pinned at the bottom. Export sizes limit t
 `screencapture -l <n>` (a sheet does not draw into `cacheDisplay`).
 **0.14.1** The library's Text tab shows one group at a time (`TextLibrarySection`: Styles / Presets / Shapes / Stickers, own tab buttons that
 share the panel's width — a `.segmented` Picker asked for more width than the panel and pushed the column out; `MACPLAYER_TEXT_SECTION` for snapshots).
+**0.23.0 Picture in picture** (like Arc). Core `PictureInPicture.swift`: `PiPRect`, `PiPCorner`, `PiPPlacement`, `PiPLayout`
+(`key(linkHost:)` = "site:<host>" without www., else "files"; `defaultWidth` ¼ screen 320–640; `size` keeps the aspect, ≥240, ≤60 % each way;
+`frame` in a corner 16 pt in; `nearestCorner`), `PiPAuto` (`opens` only when enabled+playing+picture+not open; `closesOnReturn` only if it
+opened by itself). Prefs `pipAutomatic` (default on), `pipPlacement(for:)`/`setPipPlacement` ("w|corner" per key, ≤50).
+App `PictureInPicture.swift`: `PiPController.shared` (one at a time; `open(for:automatically:)`, `close(pause:)` — × pauses, `returnToWindow`,
+`windowBecameKey` (back to the owner closes an automatic one; another main window becoming key floats the last key window's playing video,
+like switching tabs), `appResignedActive` (AppDelegate `applicationDidResignActive`), `windowMiniaturized`, `sessionClosing` (called first
+thing in `EditorSession.close()`, so another file/Home/closing the window/trashing the project all close it)); `PiPPanel` (non-activating
+`NSPanel`, `.floating`, `canJoinAllSpaces`+`fullScreenAuxiliary`, `hidesOnDeactivate` false, hidden title bar, `contentAspectRatio`);
+`PiPView` = a second `AVPlayerView` on the same `AVPlayer` + SwiftUI `PiPControls` shown on hover; its own drag loop (`nextEvent`) moves
+the window, then `snapToCorner` (screen under the window's middle; `window.screen` lags) saves the placement; live resize end does the same;
+double-click = back, Space = play/pause. Entry points: transport-bar button (`pip.enter`), View ▸ Picture in Picture ⌃⌘P
+(`togglePictureInPicture`, title flips to Exit…), right-click: `canvasMenu` returns a PiP-only menu when nothing is selected and appends
+it otherwise; viewers get it through `MenuPlayerView` (an `AVPlayerView` whose `menu(for:)` asks `canvasMenu`). Sandbox runs never float by
+themselves unless `MACPLAYER_DEV_PIP` is set (sandbox prefs are in memory). Debug `MACPLAYER_DEV_DO` steps `play`, `pause`, `pipmenu`
+(through the real menu item), `pipkey`, `pipleave`, `pipother`, `pipdrag:dx,dy`, `pipsize:w`, `pipshot:<png>` (screencapture -l of the
+panel; the video IS captured), `pipright`, `pipclose`, `pipback`, each printing `DEV_PIP` state. Not covered by a real mouse/keyboard:
+the drag loop, hover, live resize, the AppKit notifications themselves (their handlers were driven directly).
+
 **0.22.14** Goal by call: a paired replay opening 3–25 s before the call is the goal's own (VSC 0-2: ball in at 2640, replay
 2648–2657, GOAL 2664) → start = open − 13.2 (not before the previous taken moment); 41 s before the 0-1 call a replay was an earlier
 chance, hence 25 s. Each goal's call is searched from the previous goal's `firstNew` (FC98 1-5/2-5, 80 s apart, shared one call and
@@ -643,6 +662,6 @@ Not done / not verified (0.16): WMA sounds (macOS does not play them); animated 
 a sound's cover is fixed at 16:9 1920×1080; real songs with embedded artwork (the maintainer's have none; artwork tested with ffmpeg-made
 MP3s); listening by ear. Earlier: links on real internet servers and CDNs (tested only against a local test server, incl. HLS VOD/live made by ffmpeg); links
 dragged onto a window (only pasting); keyframes for colour and crop; Intel Macs; other players reading fast-cut files; real VoiceOver/Reduce Motion audit; Vision on real people (only stubbed in tests);
-UI flows with a real mouse; notarization and Developer ID (needs a paid account: never fake it); tags/collections for the library; picture-in-picture window; custom shortcuts;
+UI flows with a real mouse; notarization and Developer ID (needs a paid account: never fake it); tags/collections for the library; custom shortcuts;
 undo for playlist operations. HDR video: colour changes apply to the stored HDR values without tone mapping (the UI warns). Voice-effect copies are made when an effect is chosen
 (not live while a slider moves).

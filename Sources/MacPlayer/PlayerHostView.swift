@@ -5,7 +5,7 @@ import MacPlayerCore
 /// The picture area: the player, a drop target for videos and folders, and the "what went wrong" overlay.
 @MainActor
 final class PlayerHostView: NSView {
-    let playerView = AVPlayerView()
+    let playerView = MenuPlayerView()
     private let message = NSTextField(wrappingLabelWithString: "")
     let manipulator = OverlayManipulatorView()
     /// Text, stickers and shapes, moved and sized right on the picture (above the layers, as they are drawn).
@@ -25,6 +25,7 @@ final class PlayerHostView: NSView {
         wantsLayer = true
         layer?.backgroundColor = NSColor.black.cgColor
         playerView.player = player
+        playerView.contextMenu = { [weak self] in self?.manipulator.attachedSession.flatMap(canvasMenu) }
         playerView.controlsStyle = .none          // MacPlayer draws its own controls
         playerView.allowsMagnification = false
         playerView.showsFullScreenToggleButton = false
@@ -104,4 +105,10 @@ final class PlayerHostView: NSView {
         onDropFiles?(urls)
         return true
     }
+}
+
+/// The player with a right-click menu (picture in picture, 0.23.0) where nothing on the picture took the click.
+final class MenuPlayerView: AVPlayerView {
+    var contextMenu: (() -> NSMenu?)?
+    override func menu(for event: NSEvent) -> NSMenu? { contextMenu?() ?? super.menu(for: event) }
 }

@@ -81,6 +81,7 @@ struct SettingsView: View {
                 Stepper(value: Binding(get: { p.bigSkipSeconds }, set: { p.bigSkipSeconds = $0; r.bump() }), in: 5...300, step: 5) { Text(LF("Shift+arrow skips %d seconds", Int(p.bigSkipSeconds))) }
                 Stepper(value: Binding(get: { p.photoSlideSeconds }, set: { p.photoSlideSeconds = $0; r.bump() }), in: 1...60, step: 1) { Text(LF("A photo stays %d seconds in a slideshow", Int(p.photoSlideSeconds))) }
                 Toggle(L("Keep the voice pitch when changing speed"), isOn: Binding(get: { p.preserveVoicePitch }, set: { p.preserveVoicePitch = $0; r.bump() }))
+                Toggle(L("Float the playing video in a small window when I switch to another app or window"), isOn: Binding(get: { p.pipAutomatic }, set: { p.pipAutomatic = $0; r.bump() }))
                 Toggle(L("Keep the window above other windows"), isOn: Binding(get: { p.keepWindowOnTop }, set: { p.keepWindowOnTop = $0; (NSApp.delegate as? AppDelegate)?.applyFloating(); r.bump() }))
                 Divider()
                 Toggle(L("Remember where I stopped in each video"), isOn: Binding(get: { p.rememberPositions }, set: { p.rememberPositions = $0; r.bump() }))

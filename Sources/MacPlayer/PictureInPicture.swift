@@ -1,0 +1,325 @@
+import AVKit
+import AppKit
+import Combine
+import SwiftUI
+import MacPlayerCore
+
+/// Picture in picture (0.23.0): the playing video in a small window that floats over every app and every space, like a
+/// browser's. It shows the window's own player (the same `AVPlayer`, a second view of it), so playing goes on without a break and
+/// a project's colours, texts and effects are all there.
+///
+/// It opens by itself when the person leaves a window whose video plays (another app comes to the front, another MacPlayer
+/// window, the window goes to the Dock) and goes back into the window when they come back to it. By hand: the transport bar's
+/// button, View ▸ Picture in Picture (⌃⌘P), or a right-click on the picture. One at a time.
+@MainActor
+final class PiPController: NSObject, NSWindowDelegate {
+    static let shared = PiPController()
+
+    private(set) var panel: PiPPanel?
+    private(set) weak var owner: MainWindowController?
+    private(set) weak var session: EditorSession?
+    private(set) var openedAutomatically = false
+    /// The main window the person was in last: the one whose video floats out when they leave the app.
+    private weak var lastKey: MainWindowController?
+    private var placementKey = "files"
+    private var aspect = 16.0 / 9
+    private var bag = Set<AnyCancellable>()
+
+    private var prefs: AppPreferences { AppEnvironment.shared.prefs }
+
+    var isOpen: Bool { panel != nil }
+
+    /// Something to float: a video (or a project with clips) that has a picture. Not a song, not a photo.
+    static func hasPicture(_ s: EditorSession) -> Bool {
+        !s.isPhoto && !s.isSoundOnly && s.player.player.currentItem != nil
+    }
+
+    /// Floating by itself is on in Settings; a throw-away (sandbox) run never does it unless asked for (self-tests switch
+    /// windows and apps all the time).
+    var automaticEnabled: Bool {
+        guard prefs.pipAutomatic else { return false }
+        return !AppEnvironment.shared.isSandbox || ProcessInfo.processInfo.environment["MACPLAYER_DEV_PIP"] != nil
+    }
+
+    // MARK: Opening and closing
+
+    func toggle(for c: MainWindowController) {
+        if owner === c, panel != nil { returnToWindow() } else { open(for: c, automatically: false) }
+    }
+
+    func open(for c: MainWindowController, automatically: Bool) {
+        guard let s = c.session, Self.hasPicture(s) else { return }
+        close(pause: false)
+        owner = c; session = s; openedAutomatically = automatically
+        placementKey = PiPLayout.key(linkHost: s.remote?.link.host)
+        aspect = Self.aspect(of: s)
+
+        let p = PiPPanel()
+        p.title = c.window?.title ?? "MacPlayer"
+        p.delegate = self
+        let view = PiPView(player: s.player, back: { [weak self] in self?.returnToWindow() },
+                           close: { [weak self] in self?.close(pause: true) })
+        view.onMoved = { [weak self] in self?.snapToCorner(animate: true) }
+        p.contentView = view
+        panel = p
+        place(using: prefs.pipPlacement(for: placementKey), screen: c.window?.screen)
+        p.orderFrontRegardless()
+
+        // The picture's shape is known only once the player has read it (a link, a new file).
+        s.player.$presentationSize.receive(on: DispatchQueue.main).sink { [weak self] size in
+            guard let self, size.width > 1, size.height > 1, abs(size.width / size.height - self.aspect) > 0.01 else { return }
+            self.aspect = size.width / size.height
+            self.place(using: PiPPlacement(width: Double(self.panel?.frame.width ?? 0), corner: self.currentCorner()), screen: self.panel?.screen)
+        }.store(in: &bag)
+    }
+
+    /// The × button pauses as it closes (nothing keeps playing out of sight); the other ways leave the video as it was.
+    func close(pause: Bool) {
+        if pause { session?.player.pause() }
+        bag.removeAll()
+        if let p = panel { p.delegate = nil; p.orderOut(nil); p.contentView = nil }
+        panel = nil; owner = nil; session = nil; openedAutomatically = false
+    }
+
+    /// Back into the window it came from (the window's own button, a double-click on the picture): that window comes to the front.
+    func returnToWindow() {
+        let c = owner
+        close(pause: false)
+        guard let w = c?.window else { return }
+        if w.isMiniaturized { w.deminiaturize(nil) }
+        NSApp.activate()
+        w.makeKeyAndOrderFront(nil)
+    }
+
+    // MARK: By itself
+
+    /// A main window became the one the person works in: coming back to the floating video's window takes it back in;
+    /// leaving a window whose video plays for another MacPlayer window floats it out (as switching tabs in a browser).
+    func windowBecameKey(_ c: MainWindowController) {
+        defer { lastKey = c }
+        if let o = owner, o === c {
+            if PiPAuto.closesOnReturn(openedAutomatically: openedAutomatically) { close(pause: false) }
+            return
+        }
+        if let prev = lastKey, prev !== c, prev.window?.isVisible == true { openIfPlaying(prev) }
+    }
+
+    /// The person went to another app.
+    func appResignedActive() { if let c = lastKey, c.window?.isVisible == true { openIfPlaying(c) } }
+
+    /// The window went to the Dock while its video plays.
+    func windowMiniaturized(_ c: MainWindowController) { openIfPlaying(c) }
+
+    /// The video's own session closes (another file, Home, its window closing): its floating window goes with it.
+    func sessionClosing(_ s: EditorSession) { if session === s { close(pause: false) } }
+
+    private func openIfPlaying(_ c: MainWindowController) {
+        guard let s = c.session,
+              PiPAuto.opens(enabled: automaticEnabled, playing: s.player.isPlaying, hasPicture: Self.hasPicture(s), alreadyOpen: panel != nil && owner === c)
+        else { return }
+        open(for: c, automatically: true)
+    }
+
+    // MARK: Where it is
+
+    private static func aspect(of s: EditorSession) -> Double {
+        let size = s.player.presentationSize
+        if size.width > 1, size.height > 1 { return size.width / size.height }
+        return s.isProject ? s.outputAspect : 16.0 / 9
+    }
+
+    private func visible(_ screen: NSScreen?) -> PiPRect {
+        let f = (screen ?? NSScreen.main ?? NSScreen.screens.first)?.visibleFrame ?? NSRect(x: 0, y: 0, width: 1440, height: 875)
+        return PiPRect(x: f.minX, y: f.minY, width: f.width, height: f.height)
+    }
+
+    private func place(using placement: PiPPlacement?, screen: NSScreen?) {
+        guard let p = panel else { return }
+        let vis = visible(screen)
+        let size = PiPLayout.size(width: placement.map(\.width) ?? PiPLayout.defaultWidth(screen: vis), aspect: aspect, screen: vis)
+        let f = PiPLayout.frame(width: size.width, height: size.height, corner: placement?.corner ?? .bottomRight, in: vis)
+        p.contentAspectRatio = NSSize(width: aspect, height: 1)
+        p.minSize = NSSize(width: PiPLayout.minimumWidth, height: (PiPLayout.minimumWidth / aspect).rounded())
+        p.setFrame(NSRect(x: f.x, y: f.y, width: f.width, height: f.height), display: true)
+    }
+
+    /// The screen under the window's middle (right after a drag `window.screen` can still name the screen it came from).
+    private func screenUnder(_ p: NSWindow) -> NSScreen? {
+        NSScreen.screens.first { $0.frame.contains(NSPoint(x: p.frame.midX, y: p.frame.midY)) } ?? p.screen
+    }
+
+    private func currentCorner() -> PiPCorner {
+        guard let p = panel else { return .bottomRight }
+        let f = p.frame
+        return PiPLayout.nearestCorner(of: PiPRect(x: f.minX, y: f.minY, width: f.width, height: f.height), in: visible(screenUnder(p)))
+    }
+
+    /// After a move or a resize: into the nearest corner of the screen it is on, and remembered for this source.
+    func snapToCorner(animate: Bool) {
+        guard let p = panel else { return }
+        let corner = currentCorner(), vis = visible(screenUnder(p))
+        let size = PiPLayout.size(width: p.frame.width, aspect: aspect, screen: vis)
+        let f = PiPLayout.frame(width: size.width, height: size.height, corner: corner, in: vis)
+        p.setFrame(NSRect(x: f.x, y: f.y, width: f.width, height: f.height), display: true, animate: animate)
+        prefs.setPipPlacement(PiPPlacement(width: size.width, corner: corner), for: placementKey)
+    }
+
+    func windowDidEndLiveResize(_ notification: Notification) { snapToCorner(animate: true) }
+
+    func windowWillClose(_ notification: Notification) { close(pause: false) }
+
+    /// For the debug steps: where things are.
+    var debugState: String {
+        guard let p = panel else { return "closed" }
+        let f = p.frame
+        return String(format: "open auto=%@ frame=%.0f,%.0f %.0fx%.0f corner=%@ key=%@ window=%d", openedAutomatically ? "yes" : "no",
+                      f.minX, f.minY, f.width, f.height, currentCorner().rawValue, placementKey, p.windowNumber)
+    }
+}
+
+/// The floating window: no title bar, above other windows, on every space and over full-screen apps, never taking the app to
+/// the front when clicked (the person stays in whatever they were doing).
+final class PiPPanel: NSPanel {
+    init() {
+        super.init(contentRect: NSRect(x: 0, y: 0, width: 360, height: 203),
+                   styleMask: [.nonactivatingPanel, .titled, .resizable, .fullSizeContentView], backing: .buffered, defer: false)
+        titleVisibility = .hidden
+        titlebarAppearsTransparent = true
+        for b in [NSWindow.ButtonType.closeButton, .miniaturizeButton, .zoomButton] { standardWindowButton(b)?.isHidden = true }
+        isFloatingPanel = true
+        level = .floating
+        hidesOnDeactivate = false
+        collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .ignoresCycle]
+        backgroundColor = .black
+        isReleasedWhenClosed = false
+        becomesKeyOnlyIfNeeded = true
+        hasShadow = true
+        setAccessibilityLabel(L("Picture in Picture"))
+    }
+
+    override var canBecomeKey: Bool { true }
+}
+
+/// The picture, and over it, while the mouse is on it, the buttons: back to the window, play/pause, close.
+final class PiPView: NSView {
+    private let playerView = AVPlayerView()
+    private let controls: NSHostingView<AnyView>
+    private let player: PlayerController
+    private let back: () -> Void
+    var onMoved: (() -> Void)?
+
+    init(player: PlayerController, back: @escaping () -> Void, close: @escaping () -> Void) {
+        self.player = player
+        self.back = back
+        controls = NSHostingView(rootView: AnyView(LanguageRoot(PiPControls(player: player, back: back, close: close))))
+        super.init(frame: .zero)
+        wantsLayer = true
+        layer?.backgroundColor = NSColor.black.cgColor
+        playerView.player = player.player
+        playerView.controlsStyle = .none
+        playerView.allowsMagnification = false
+        playerView.showsFullScreenToggleButton = false
+        for v in [playerView as NSView, controls] { v.translatesAutoresizingMaskIntoConstraints = false; addSubview(v) }
+        NSLayoutConstraint.activate([
+            playerView.leadingAnchor.constraint(equalTo: leadingAnchor), playerView.trailingAnchor.constraint(equalTo: trailingAnchor),
+            playerView.topAnchor.constraint(equalTo: topAnchor), playerView.bottomAnchor.constraint(equalTo: bottomAnchor),
+            controls.leadingAnchor.constraint(equalTo: leadingAnchor), controls.trailingAnchor.constraint(equalTo: trailingAnchor),
+            controls.topAnchor.constraint(equalTo: topAnchor), controls.bottomAnchor.constraint(equalTo: bottomAnchor),
+        ])
+        controls.alphaValue = 0
+    }
+
+    required init?(coder: NSCoder) { fatalError() }
+
+    override var acceptsFirstResponder: Bool { true }
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+
+    // The buttons show while the mouse is on the picture.
+    override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        trackingAreas.forEach(removeTrackingArea)
+        addTrackingArea(NSTrackingArea(rect: bounds, options: [.mouseEnteredAndExited, .activeAlways, .inVisibleRect], owner: self))
+    }
+    override func mouseEntered(with event: NSEvent) { showControls(true) }
+    override func mouseExited(with event: NSEvent) { showControls(false) }
+    func showControls(_ on: Bool) {
+        NSAnimationContext.runAnimationGroup { $0.duration = 0.15; controls.animator().alphaValue = on ? 1 : 0 }
+    }
+
+    // A drag anywhere on the picture moves the window; letting go puts it into the nearest corner. A double-click goes back.
+    override func hitTest(_ point: NSPoint) -> NSView? {
+        // The buttons take their clicks; the rest of the picture belongs to this view (for moving).
+        if let hit = controls.hitTest(convert(point, from: superview)), hit !== controls, controls.alphaValue > 0.5 { return hit }
+        return frame.contains(point) ? self : nil
+    }
+
+    override func mouseDown(with event: NSEvent) {
+        if event.clickCount == 2 { back(); return }
+        guard let w = window else { return }
+        let start = NSEvent.mouseLocation, origin = w.frame.origin
+        var moved = false
+        while let e = w.nextEvent(matching: [.leftMouseDragged, .leftMouseUp]) {
+            if e.type == .leftMouseUp { break }
+            let now = NSEvent.mouseLocation
+            if abs(now.x - start.x) + abs(now.y - start.y) > 3 { moved = true }
+            w.setFrameOrigin(NSPoint(x: origin.x + now.x - start.x, y: origin.y + now.y - start.y))
+        }
+        if moved { onMoved?() }
+    }
+
+    override func keyDown(with event: NSEvent) {
+        if event.charactersIgnoringModifiers == " " { player.togglePlay() } else { super.keyDown(with: event) }
+    }
+}
+
+/// The buttons on the floating picture.
+struct PiPControls: View {
+    @ObservedObject var player: PlayerController
+    let back: () -> Void
+    let close: () -> Void
+
+    var body: some View {
+        ZStack {
+            LinearGradient(colors: [.black.opacity(0.55), .clear, .clear, .black.opacity(0.45)], startPoint: .top, endPoint: .bottom)
+                .allowsHitTesting(false)
+            VStack {
+                HStack {
+                    round("xmark", L("Close"), close)
+                    Spacer()
+                    round("pip.exit", L("Back to the window"), back)
+                }
+                Spacer()
+                round(player.isPlaying ? "pause.fill" : "play.fill", player.isPlaying ? L("Pause") : L("Play"), big: true) { player.togglePlay() }
+                Spacer()
+            }
+            .padding(8)
+        }
+    }
+
+    private func round(_ symbol: String, _ label: String, big: Bool = false, _ action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: symbol)
+                .font(.system(size: big ? 20 : 12, weight: .semibold))
+                .foregroundColor(.white)
+                .frame(width: big ? 44 : 26, height: big ? 44 : 26)
+                .background(Circle().fill(Color.black.opacity(0.45)))
+        }
+        .buttonStyle(.plain)
+        .help(label)
+        .accessibilityLabel(label)
+    }
+}
+
+/// The right-click item on the picture (viewers and editors alike).
+@MainActor
+enum PiPMenu {
+    static func item(for s: EditorSession) -> NSMenuItem? {
+        guard PiPController.hasPicture(s),
+              let c = (NSApp.delegate as? AppDelegate)?.controllers.first(where: { $0.session === s }) else { return nil }
+        let open = PiPController.shared.owner === c && PiPController.shared.isOpen
+        let item = NSMenuItem(title: open ? L("Exit Picture in Picture") : L("Picture in Picture"), action: #selector(CanvasMenuTarget.run(_:)), keyEquivalent: "")
+        let target = CanvasMenuTarget { [weak c] in if let c { PiPController.shared.toggle(for: c) } }
+        item.target = target; item.representedObject = target
+        return item
+    }
+}

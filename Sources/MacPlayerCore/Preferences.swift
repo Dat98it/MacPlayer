@@ -92,6 +92,22 @@ public final class AppPreferences {
     public var lastExportFolder: String? { get { string("lastExportFolder") } set { store.set(newValue, forKey: "lastExportFolder") } }
     /// Web links opened lately (0.15), newest first; kept on this Mac only and cleared with one button.
     public var recentLinks: [String] { get { store.object(forKey: "recentLinks") as? [String] ?? [] } set { store.set(Array(newValue.prefix(RecentLinks.limit)), forKey: "recentLinks") } }
+    /// Picture in picture (0.23.0): float the playing video by itself when its window is left (on unless turned off).
+    public var pipAutomatic: Bool { get { bool("pipAutomatic", true) } set { store.set(newValue, forKey: "pipAutomatic") } }
+    /// The floating window's size and corner per source (`PiPLayout.key`), as the person last left it.
+    public func pipPlacement(for key: String) -> PiPPlacement? {
+        guard let all = store.object(forKey: "pipPlacements") as? [String: String], let s = all[key] else { return nil }
+        let f = s.split(separator: "|")
+        guard f.count == 2, let w = Double(f[0]), w > 0, let c = PiPCorner(rawValue: String(f[1])) else { return nil }
+        return PiPPlacement(width: w, corner: c)
+    }
+    public func setPipPlacement(_ p: PiPPlacement, for key: String) {
+        var all = store.object(forKey: "pipPlacements") as? [String: String] ?? [:]
+        all[key] = "\(Int(p.width.rounded()))|\(p.corner.rawValue)"
+        // A list that cannot grow without end: never more than 50 sources (a web site per entry).
+        if all.count > 50, let drop = all.keys.filter({ $0 != key }).sorted().first { all[drop] = nil }
+        store.set(all, forKey: "pipPlacements")
+    }
 }
 
 /// Where the viewer stopped in each file (design section 4). Capped, can be switched off and cleared.

@@ -763,7 +763,10 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, Playlist
         if playlists.host === self { playlists.host = nil }
     }
 
+    func windowDidMiniaturize(_ notification: Notification) { PiPController.shared.windowMiniaturized(self) }
+
     func windowDidBecomeKey(_ notification: Notification) {
+        PiPController.shared.windowBecameKey(self)
         playlists.host = self
         session?.refreshSourceState()
         if route == .projects, session == nil { AppEnvironment.shared.projects.refresh() }

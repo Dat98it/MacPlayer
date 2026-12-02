@@ -1331,3 +1331,21 @@ Ghi nhận thêm: chữ luôn được vẽ trên mọi ảnh/lớp (thứ tự 
 
 **Chưa kiểm chứng:** nghe bằng tai bản xuất; bấm nút bằng tay trong cửa sổ app (luồng chạy qua cùng hàm của nút).
 
+
+## Bản 0.23.0 — Hình trong hình kiểu Arc; xoá bản highlight cũ (02/12/2026)
+
+**Yêu cầu:** xoá các bản highlight cũ 0.22.12 và 0.22.13; làm chế độ Hình trong hình tương tự trình duyệt Arc (tự bật khi rời đi, tự trả về khi quay lại, bật tay, kéo/đổi cỡ/nhớ cỡ, phát/tạm dừng, đóng, về lại, bật/tắt trong cài đặt).
+
+**Xoá bản cũ:** chuyển vào Thùng rác (khôi phục được) qua Finder: `Dự án video VSC - Highlight 0.22.12.macplayer`, `… 0.22.13.macplayer` (thư mục bóng đá; không có trong danh sách dự án của app, không được app đang mở giữ) và hai video thử `VSC-highlight-0.22.12.mp4`, `VSC-highlight-0.22.13.mp4` trong thư mục làm việc `~/AI-Coding-Stack/overlay/MacPlayer`. Thư mục bóng đá chỉ còn dự án và video highlight 0.22.14.
+
+**Làm gì:** cửa sổ nổi riêng của app (không dùng PiP hệ thống: `AVPlayerView` không cho bật bằng lệnh và không nhớ cỡ theo nguồn). Cửa sổ là một khung xem thứ hai của chính trình phát, nên phim chạy liền, đủ màu/chữ/hiệu ứng của dự án.
+- Tự bật khi video đang phát mà: chuyển sang ứng dụng khác; một cửa sổ MacPlayer khác được chọn (như đổi tab); thu cửa sổ xuống Dock. Tự đóng khi quay lại cửa sổ gốc (chỉ cửa sổ tự bật; bật tay thì ở lại). Không bật cho nhạc, ảnh, video đang dừng.
+- Bật tay: nút cạnh âm lượng, Xem ▸ Hình trong hình (⌃⌘P; mở rồi thì thành "Thoát hình trong hình"), chuột phải lên hình (cả khi xem và khi dựng).
+- Cửa sổ nổi: trên mọi ứng dụng, mọi màn hình ảo, cả trên ứng dụng toàn màn hình; bấm vào không kéo MacPlayer ra trước. Rê chuột hiện nút đóng (tạm dừng), về lại cửa sổ, phát/tạm dừng; nhấp đúp = về lại; Space = phát/dừng. Kéo thả tự hít vào góc gần nhất; kéo mép đổi cỡ giữ khung hình. Nhớ cỡ + góc theo từng trang web (tên miền) và một chỗ chung cho file trên máy.
+- Cài đặt ▸ Phát: "Tự nổi video đang phát thành cửa sổ nhỏ khi chuyển sang ứng dụng hoặc cửa sổ khác" (bật sẵn).
+- Đổi file, về Trang chủ, đóng cửa sổ hay chuyển dự án vào Thùng rác đều đóng luôn cửa sổ nổi (gắn vào `EditorSession.close()`).
+
+**Kiểm thử:** Core `PictureInPictureTests` (5: khoá theo trang, cỡ giữ khung và giới hạn, góc và hít góc kể cả màn hình thứ hai, khi nào tự bật/tự đóng, ghi nhớ và mặc định). Toàn bộ: Core 523, Media 279, tách lời 8 — đều qua; bản dịch 0 thiếu. **Trên cửa sổ thật** (bản debug, `--sandbox`, bản sao dự án highlight VSC 0.22.14, video gốc chỉ đọc; MacPlayer của người bảo trì đang mở, không bị đụng tới): chuột phải có "Hình trong hình"; mục menu bật/tắt được; cửa sổ nổi 622×350 ở góc dưới phải, ảnh chụp riêng cửa sổ thấy video đang chạy và các nút; kéo lên trên trái → hít góc trên trái, đóng/mở lại nhớ đúng góc và cỡ; thu còn 300 và kéo xuống → góc dưới trái, nhớ được; rời app khi đang phát → tự nổi, quay lại → tự đóng; chọn cửa sổ khác → tự nổi; × → đóng và tạm dừng; video đang dừng → không tự nổi. Ảnh cửa sổ app: nút mới cạnh âm lượng.
+
+**Chưa kiểm chứng:** thao tác bằng chuột/phím thật (kéo, rê chuột hiện nút, kéo mép, nhấp đúp, Space) và các thông báo của AppKit (rời app, đổi cửa sổ, thu xuống Dock) — các bước debug gọi thẳng đúng các hàm xử lý đó, không qua chuột thật (quy tắc không điều khiển chuột trên máy người bảo trì); máy nhiều màn hình thật; link trên mạng thật (khoá theo trang chỉ thử bằng test).
+

@@ -717,6 +717,7 @@ final class EditorSession: NSObject, ObservableObject {
     /// Window closing: stop timers, remember where the viewer stopped. An editor's last edits are written first by the caller
     /// (`saveNow`); the crash copy is removed only when the file is up to date.
     func close() {
+        PiPController.shared.sessionClosing(self)   // its floating picture (0.23.0) goes with it
         autosaveTimer?.invalidate(); positionTimer?.invalidate()
         previewTask?.cancel(); waveformTask?.cancel()
         rememberPosition()
