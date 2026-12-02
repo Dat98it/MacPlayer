@@ -57,7 +57,7 @@ final class PiPController: NSObject, NSWindowDelegate {
         let p = PiPPanel()
         p.title = c.window?.title ?? "MacPlayer"
         p.delegate = self
-        let view = PiPView(player: s.player, back: { [weak self] in self?.returnToWindow() },
+        let view = PiPView(player: s.player, duration: { [weak s] in s?.duration ?? .zero }, back: { [weak self] in self?.returnToWindow() },
                            close: { [weak self] in self?.close(pause: true) })
         view.onMoved = { [weak self] in self?.snapToCorner(animate: true) }
         p.contentView = view
@@ -208,10 +208,10 @@ final class PiPView: NSView {
     private let back: () -> Void
     var onMoved: (() -> Void)?
 
-    init(player: PlayerController, back: @escaping () -> Void, close: @escaping () -> Void) {
+    init(player: PlayerController, duration: @escaping () -> MediaTime, back: @escaping () -> Void, close: @escaping () -> Void) {
         self.player = player
         self.back = back
-        controls = PiPControlsView(player: player, back: back, close: close)
+        controls = PiPControlsView(player: player, duration: duration, back: back, close: close)
         super.init(frame: .zero)
         wantsLayer = true
         layer?.backgroundColor = NSColor.black.cgColor
@@ -254,7 +254,7 @@ final class PiPView: NSView {
     override func hitTest(_ point: NSPoint) -> NSView? {
         let p = convert(point, from: superview)
         // The buttons' frames are in the (flipped) controls view's own coordinates.
-        if let b = controls.button(at: controls.convert(p, from: self)) { return b }
+        if let b = controls.control(at: controls.convert(p, from: self)) { return b }
         return bounds.contains(p) ? self : nil
     }
 
@@ -298,8 +298,14 @@ final class PiPControlsView: NSView {
 
     var buttons: [PiPButton] { [close, back, rewind, play, forward] }
 
-    init(player: PlayerController, back goBack: @escaping () -> Void, close shut: @escaping () -> Void) {
+    /// The bar to move along the video (0.23.3), with the time played and the whole length above it.
+    let scrubber: PiPScrubber
+    private let elapsed = NSTextField(labelWithString: "")
+    private let total = NSTextField(labelWithString: "")
+
+    init(player: PlayerController, duration: @escaping () -> MediaTime, back goBack: @escaping () -> Void, close shut: @escaping () -> Void) {
         self.player = player
+        scrubber = PiPScrubber(player: player, duration: duration)
         super.init(frame: .zero)
         wantsLayer = true
         shade.colors = [NSColor.black.withAlphaComponent(0.55).cgColor, NSColor.clear.cgColor, NSColor.clear.cgColor, NSColor.black.withAlphaComponent(0.45).cgColor]
@@ -311,12 +317,27 @@ final class PiPControlsView: NSView {
         play.onClick = { [weak player] in player?.togglePlay() }
         forward.onClick = { [weak player] in player?.skip(seconds: Self.skipSeconds) }
         buttons.forEach(addSubview)
+        for l in [elapsed, total] {
+            l.font = .monospacedDigitSystemFont(ofSize: 11, weight: .medium); l.textColor = .white
+            l.shadow = { let sh = NSShadow(); sh.shadowColor = .black.withAlphaComponent(0.6); sh.shadowBlurRadius = 2; return sh }()
+            addSubview(l)
+        }
+        total.alignment = .right
+        addSubview(scrubber)
+        player.$currentTime.receive(on: DispatchQueue.main).sink { [weak self] t in
+            guard let self else { return }
+            let d = duration()
+            self.elapsed.stringValue = Format.duration(self.scrubber.dragTime ?? t)
+            self.total.stringValue = Format.duration(d)
+            self.scrubber.needsDisplay = true
+        }.store(in: &bag)
         player.$isPlaying.receive(on: DispatchQueue.main).sink { [weak self] on in
             self?.play.setSymbol(on ? "pause.fill" : "play.fill", label: on ? L("Pause") : L("Play"))
         }.store(in: &bag)
         // A live stream cannot be moved along.
         player.$isLive.receive(on: DispatchQueue.main).sink { [weak self] live in
             self?.rewind.isHidden = live; self?.forward.isHidden = live
+            self?.scrubber.isHidden = live; self?.elapsed.isHidden = live; self?.total.isHidden = live
         }.store(in: &bag)
     }
 
@@ -337,12 +358,116 @@ final class PiPControlsView: NSView {
         play.frame = NSRect(x: bounds.midX - big / 2, y: bounds.midY - big / 2, width: big, height: big)
         rewind.frame = NSRect(x: play.frame.minX - gap - side, y: bounds.midY - side / 2, width: side, height: side)
         forward.frame = NSRect(x: play.frame.maxX + gap, y: bounds.midY - side / 2, width: side, height: side)
+        // Along the bottom: the bar (its clickable height is taller than the line drawn), the times just above it.
+        let barHeight = 18.0
+        scrubber.frame = NSRect(x: 10, y: bounds.height - barHeight - 4, width: max(0, bounds.width - 20), height: barHeight)
+        elapsed.frame = NSRect(x: 14, y: scrubber.frame.minY - 15, width: 90, height: 15)
+        total.frame = NSRect(x: bounds.width - 14 - 90, y: scrubber.frame.minY - 15, width: 90, height: 15)
     }
 
     /// The visible button under a point of this view, if any.
     func button(at p: NSPoint) -> PiPButton? { buttons.first { !$0.isHidden && $0.frame.contains(p) } }
 
-    override func hitTest(_ point: NSPoint) -> NSView? { button(at: convert(point, from: superview)) }
+    /// The time shown at once (a drag on the bar), before the player gets there.
+    func showTime(_ t: MediaTime) { elapsed.stringValue = Format.duration(t) }
+
+    /// The button or the bar under a point of this view, if any.
+    func control(at p: NSPoint) -> NSView? {
+        if let b = button(at: p) { return b }
+        return !scrubber.isHidden && scrubber.frame.contains(p) ? scrubber : nil
+    }
+
+    override func hitTest(_ point: NSPoint) -> NSView? { control(at: convert(point, from: superview)) }
+}
+
+/// The bar along the bottom of the floating picture (0.23.3): what is played in white, a knob at the playhead; a click jumps
+/// there, a drag moves along (the picture follows while dragging). It takes the first click like the buttons, and shows the hand.
+final class PiPScrubber: NSView {
+    private let player: PlayerController
+    private let duration: () -> MediaTime
+    /// Where a drag is now (the time shown while dragging), nil when not dragging.
+    private(set) var dragTime: MediaTime?
+    private var lastSeek = Date.distantPast
+    private var hovering = false { didSet { needsDisplay = true } }
+
+    init(player: PlayerController, duration: @escaping () -> MediaTime) {
+        self.player = player
+        self.duration = duration
+        super.init(frame: .zero)
+        setAccessibilityRole(.slider)
+        setAccessibilityLabel(L("Position"))
+    }
+
+    required init?(coder: NSCoder) { fatalError() }
+
+    override var isFlipped: Bool { true }
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+
+    /// The playhead as a share of the length (0…1).
+    var fraction: Double {
+        let d = duration().seconds
+        guard d > 0 else { return 0 }
+        return min(1, max(0, (dragTime ?? player.currentTime).seconds / d))
+    }
+
+    private var track: NSRect {
+        let h: CGFloat = hovering || dragTime != nil ? 5 : 3
+        return NSRect(x: 6, y: bounds.midY - h / 2, width: max(0, bounds.width - 12), height: h)
+    }
+
+    override func draw(_ dirtyRect: NSRect) {
+        let t = track
+        NSColor.white.withAlphaComponent(0.35).setFill()
+        NSBezierPath(roundedRect: t, xRadius: t.height / 2, yRadius: t.height / 2).fill()
+        let played = NSRect(x: t.minX, y: t.minY, width: t.width * fraction, height: t.height)
+        NSColor.white.setFill()
+        NSBezierPath(roundedRect: played, xRadius: t.height / 2, yRadius: t.height / 2).fill()
+        let r: CGFloat = hovering || dragTime != nil ? 7 : 5
+        let knob = NSRect(x: played.maxX - r, y: t.midY - r, width: r * 2, height: r * 2)
+        NSGraphicsContext.saveGraphicsState()
+        let sh = NSShadow(); sh.shadowColor = .black.withAlphaComponent(0.5); sh.shadowBlurRadius = 3; sh.set()
+        NSColor.white.setFill(); NSBezierPath(ovalIn: knob).fill()
+        NSGraphicsContext.restoreGraphicsState()
+    }
+
+    /// The time under a point of this view.
+    func time(at p: NSPoint) -> MediaTime {
+        let t = track, share = t.width > 0 ? min(1, max(0, (p.x - t.minX) / t.width)) : 0
+        return MediaTime(seconds: duration().seconds * share, timescale: 600)
+    }
+
+    override func mouseDown(with event: NSEvent) {
+        guard duration().seconds > 0 else { return }
+        move(to: time(at: convert(event.locationInWindow, from: nil)), final: false)
+        while let e = window?.nextEvent(matching: [.leftMouseDragged, .leftMouseUp]) {
+            let t = time(at: convert(e.locationInWindow, from: nil))
+            if e.type == .leftMouseUp { move(to: t, final: true); break }
+            move(to: t, final: false)
+        }
+    }
+
+    /// While dragging, the player follows (at most 30 times a second); an exact seek where the mouse is let go.
+    private func move(to t: MediaTime, final: Bool) {
+        dragTime = final ? nil : t
+        needsDisplay = true
+        if final {
+            Task { await player.seek(to: t) }
+        } else if Date().timeIntervalSince(lastSeek) > 1.0 / 30 {
+            lastSeek = Date()
+            player.scrub(to: t)        // chases the newest place, never a queue of old ones
+        }
+        (superview as? PiPControlsView)?.showTime(t)
+    }
+
+    override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        trackingAreas.forEach(removeTrackingArea)
+        addTrackingArea(NSTrackingArea(rect: bounds, options: [.mouseEnteredAndExited, .mouseMoved, .cursorUpdate, .activeAlways, .inVisibleRect], owner: self))
+    }
+    override func mouseEntered(with event: NSEvent) { hovering = true; NSCursor.pointingHand.set() }
+    override func mouseMoved(with event: NSEvent) { NSCursor.pointingHand.set() }
+    override func cursorUpdate(with event: NSEvent) { NSCursor.pointingHand.set() }
+    override func mouseExited(with event: NSEvent) { hovering = false; NSCursor.arrow.set() }
 }
 
 /// A round button over the picture: acts on the first click (also when its window is not the key one) and shows the pointing hand.
@@ -379,6 +504,18 @@ final class PiPButton: NSButton {
     }
 
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+
+    /// Acts as the mouse goes down (0.23.3): nothing to wait for (a button's own tracking waits for the release, and a release that
+    /// went elsewhere left a click without effect), and the press shows for a moment.
+    override func mouseDown(with event: NSEvent) {
+        layer?.backgroundColor = NSColor.white.withAlphaComponent(0.35).cgColor
+        onClick?()
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) { [weak self] in
+            guard let self else { return }
+            self.layer?.backgroundColor = NSColor.black.withAlphaComponent(self.hovering ? 0.7 : 0.45).cgColor
+        }
+    }
+    override func mouseUp(with event: NSEvent) {}
 
     // The pointing hand: cursor rectangles only work in the key window, and this one rarely is, so the tracking area sets it.
     override func updateTrackingAreas() {

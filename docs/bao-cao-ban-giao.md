@@ -1371,3 +1371,14 @@ Ghi nhận thêm: chữ luôn được vẽ trên mọi ảnh/lớp (thứ tự 
 
 **Chưa kiểm chứng:** chuột thật của người dùng (sự kiện được tạo bằng code, đi qua đúng đường xử lý của cửa sổ).
 
+
+## Bản 0.23.3 — Thanh tua trong cửa sổ hình trong hình (02/12/2026)
+
+**Yêu cầu:** thêm thanh tua thời gian vào cửa sổ hình trong hình.
+
+**Làm gì:** dưới đáy lớp phủ (hiện khi rê chuột vào) là thanh tua: phần đã xem màu trắng với núm tròn, dày lên khi rê chuột/kéo; trên thanh là thời gian đã xem (trái) và tổng thời lượng (phải; với dự án là độ dài timeline). Bấm một lần để nhảy tới, kéo để tua (hình chạy theo trong lúc kéo, dừng ở đúng chỗ khi thả). Nhận ngay cú bấm đầu, con trỏ bàn tay. Ẩn khi phát trực tiếp. Thêm: các nút giờ chạy ngay khi nhấn chuột (trước chờ lúc nhả; khi thử, một cú bấm ngay sau khi chụp ảnh cửa sổ bị mất lúc nhả nên không có tác dụng).
+
+**Kiểm thử trên cửa sổ thật** (bản debug, `--sandbox`, bản sao dự án 7:52; sự kiện chuột gửi qua chính cửa sổ nổi khi nó chưa được chọn): bấm 50 % → 0,501; 25 % → 0,251; kéo 20 % → 70 % → 0,701; cỡ 300 điểm bấm 90 % → 0,901; kéo 20 % → 60 % → 0,601 (sai khác do video vẫn chạy trong lúc đo). Phát/tạm dừng, ±10 giây, về lại cửa sổ, đóng — mỗi nút một lần bấm, kể cả ngay sau khi chụp ảnh. Ảnh chụp cỡ 622 và 300: thanh, núm và thời gian đúng chỗ. Toàn bộ test qua.
+
+**Chưa kiểm chứng:** chuột thật của người dùng; độ mượt khi kéo trên video dài nhiều giờ.
+

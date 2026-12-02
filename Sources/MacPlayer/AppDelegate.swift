@@ -569,6 +569,27 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
                                              String(describing: type(of: v.hitTest(v.convert(at, from: nil).applying(.identity)) ?? v)), before, s.player.currentTime.seconds,
                                              wasPlaying ? "yes" : "no", s.player.isPlaying ? "yes" : "no", PiPController.shared.isOpen ? "yes" : "no"))
                             }
+                        case "pipseek":
+                            // "pipseek:0.5" clicks the bar at half its width; "pipseek:0.2>0.7" presses at 20 %, drags to 70 %, lets go.
+                            if let p = PiPController.shared.panel, let v = p.contentView as? PiPView, f.count > 1 {
+                                let bar = v.controls.scrubber
+                                p.resignKey()
+                                let shares = f[1].split(separator: ">").compactMap { Double($0) }
+                                func at(_ share: Double) -> NSPoint { bar.convert(NSPoint(x: 6 + (bar.bounds.width - 12) * share, y: bar.bounds.midY), to: nil) }
+                                func ev(_ t: NSEvent.EventType, _ pt: NSPoint) -> NSEvent? {
+                                    NSEvent.mouseEvent(with: t, location: pt, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: p.windowNumber,
+                                                       context: nil, eventNumber: 0, clickCount: 1, pressure: t == .leftMouseUp ? 0 : 1)
+                                }
+                                let last = shares.last ?? 0
+                                if shares.count > 1 { for k in 1...10 { if let d = ev(.leftMouseDragged, at(shares[0] + (last - shares[0]) * Double(k) / 10)) { NSApp.postEvent(d, atStart: false) } } }
+                                if let up = ev(.leftMouseUp, at(last)) { NSApp.postEvent(up, atStart: false) }
+                                let hit = v.hitTest(v.convert(at(shares.first ?? 0), from: nil))
+                                if let down = ev(.leftMouseDown, at(shares.first ?? 0)) { p.sendEvent(down) }
+                                try? await Task.sleep(nanoseconds: 800_000_000)
+                                let d = s.duration.seconds
+                                print(String(format: "DEV_PIP seek %@ (hit %@): time %.1f s of %.1f = %.3f (wanted %.3f) | playing %@", f[1], String(describing: type(of: hit ?? v)),
+                                             s.player.currentTime.seconds, d, d > 0 ? s.player.currentTime.seconds / d : 0, last, s.player.isPlaying ? "yes" : "no"))
+                            }
                         case "pipcursor":
                             if let v = PiPController.shared.panel?.contentView as? PiPView {
                                 let b = v.controls.play

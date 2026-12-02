@@ -31,7 +31,7 @@ Tài liệu này đi theo thứ tự bạn thường dùng: mở app → xem →
 
 **Yêu cầu:** macOS 15 trở lên. App mới được kiểm thử trên máy Apple Silicon (M1, M2, M3…); máy Intel chưa được thử.
 
-1. Mở file `MacPlayer-0.23.2.dmg` (hoặc giải nén file `.zip`).
+1. Mở file `MacPlayer-0.23.3.dmg` (hoặc giải nén file `.zip`).
 2. Kéo **MacPlayer** vào thư mục **Applications**.
 3. Lần đầu mở, macOS có thể chặn vì app chưa được Apple kiểm duyệt (notarize). Chuột phải vào MacPlayer ▸ **Mở**, hoặc vào **Cài đặt hệ thống ▸ Quyền riêng tư & Bảo mật ▸ Vẫn mở**.
 
@@ -91,7 +91,7 @@ Video đang phát có thể thu thành một **cửa sổ nhỏ nổi trên mọ
 - **Tự bật:** đang phát video mà chuyển sang ứng dụng khác, sang một cửa sổ MacPlayer khác, hoặc thu cửa sổ xuống Dock, video tự nổi ra góc màn hình.
 - **Tự trả về:** quay lại cửa sổ cũ là cửa sổ nổi tự đóng, video tiếp tục phát trong cửa sổ.
 - **Bật bằng tay:** nút **Hình trong hình** cạnh nút âm lượng, menu **Xem ▸ Hình trong hình** (⌃⌘P), hoặc **chuột phải lên hình**. Bật bằng tay thì cửa sổ nổi ở lại đến khi bạn đóng.
-- **Trên cửa sổ nổi:** đưa chuột vào để hiện nút **lùi 10 giây**, **phát/tạm dừng**, **tiến 10 giây** (giữa), **về lại cửa sổ** (góc phải) và **đóng** (góc trái; đóng là tạm dừng video). Bấm một lần là được, kể cả khi đang ở ứng dụng khác. Nhấp đúp vào hình cũng về lại cửa sổ; phím Space phát/dừng, ← → lùi/tiến 10 giây (khi cửa sổ nổi đang được chọn). Video phát trực tiếp không có nút lùi/tiến.
+- **Trên cửa sổ nổi:** đưa chuột vào để hiện nút **lùi 10 giây**, **phát/tạm dừng**, **tiến 10 giây** (giữa), **về lại cửa sổ** (góc phải) và **đóng** (góc trái; đóng là tạm dừng video). Bấm một lần là được, kể cả khi đang ở ứng dụng khác. Nhấp đúp vào hình cũng về lại cửa sổ; phím Space phát/dừng, ← → lùi/tiến 10 giây (khi cửa sổ nổi đang được chọn). Dưới đáy có **thanh tua**: thời gian đã xem bên trái, tổng thời lượng bên phải; bấm vào thanh để nhảy tới chỗ đó, kéo để tua (hình chạy theo khi kéo). Video phát trực tiếp không có nút lùi/tiến và thanh tua.
 - **Kéo** đi đâu cũng được, thả ra là tự hít vào **góc gần nhất**; **kéo mép** để đổi cỡ (giữ đúng khung hình video). Kích thước và góc được **nhớ riêng cho từng trang web** (theo tên miền link) và cho các file trên máy.
 - Không áp dụng cho nhạc và ảnh. Tắt chế độ tự bật trong **Cài đặt (⌘,) ▸ Phát**.
 
