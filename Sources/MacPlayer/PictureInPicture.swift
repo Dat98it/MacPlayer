@@ -59,7 +59,6 @@ final class PiPController: NSObject, NSWindowDelegate {
         p.delegate = self
         let view = PiPView(player: s.player, duration: { [weak s] in s?.duration ?? .zero }, back: { [weak self] in self?.returnToWindow() },
                            close: { [weak self] in self?.close(pause: true) })
-        view.onMoved = { [weak self] in self?.snapToCorner(animate: true) }
         p.contentView = view
         panel = p
         place(using: prefs.pipPlacement(for: placementKey), screen: c.window?.screen)
@@ -77,6 +76,7 @@ final class PiPController: NSObject, NSWindowDelegate {
     func close(pause: Bool) {
         if pause { session?.player.pause() }
         bag.removeAll()
+        settleCheck?.invalidate(); settleCheck = nil
         if let p = panel { p.delegate = nil; p.orderOut(nil); p.contentView = nil }
         panel = nil; owner = nil; session = nil; openedAutomatically = false
     }
@@ -140,6 +140,7 @@ final class PiPController: NSObject, NSWindowDelegate {
         let f = PiPLayout.frame(width: size.width, height: size.height, corner: placement?.corner ?? .bottomRight, in: vis)
         p.contentAspectRatio = NSSize(width: aspect, height: 1)
         p.minSize = NSSize(width: PiPLayout.minimumWidth, height: (PiPLayout.minimumWidth / aspect).rounded())
+        placing = true; defer { placing = false }
         p.setFrame(NSRect(x: f.x, y: f.y, width: f.width, height: f.height), display: true)
     }
 
@@ -160,11 +161,30 @@ final class PiPController: NSObject, NSWindowDelegate {
         let corner = currentCorner(), vis = visible(screenUnder(p))
         let size = PiPLayout.size(width: p.frame.width, aspect: aspect, screen: vis)
         let f = PiPLayout.frame(width: size.width, height: size.height, corner: corner, in: vis)
+        placing = true; defer { placing = false }
         p.setFrame(NSRect(x: f.x, y: f.y, width: f.width, height: f.height), display: true, animate: animate)
         prefs.setPipPlacement(PiPPlacement(width: size.width, corner: corner), for: placementKey)
     }
 
     func windowDidEndLiveResize(_ notification: Notification) { snapToCorner(animate: true) }
+
+    /// Moves done by the app itself (placing, snapping) are not the person's.
+    private var placing = false
+    private var settleCheck: Timer?
+
+    /// The person drags the window (the window server moves it): once the mouse is let go, into the nearest corner.
+    func windowDidMove(_ notification: Notification) {
+        guard !placing, panel != nil, settleCheck == nil else { return }
+        settleCheck = Timer.scheduledTimer(withTimeInterval: 0.05, repeats: true) { [weak self] t in
+            MainActor.assumeIsolated {
+                guard let self else { t.invalidate(); return }
+                if NSEvent.pressedMouseButtons & 1 == 0 {
+                    t.invalidate(); self.settleCheck = nil
+                    self.snapToCorner(animate: true)
+                }
+            }
+        }
+    }
 
     func windowWillClose(_ notification: Notification) { close(pause: false) }
 
@@ -206,7 +226,6 @@ final class PiPView: NSView {
     let controls: PiPControlsView
     private let player: PlayerController
     private let back: () -> Void
-    var onMoved: (() -> Void)?
 
     init(player: PlayerController, duration: @escaping () -> MediaTime, back: @escaping () -> Void, close: @escaping () -> Void) {
         self.player = player
@@ -258,18 +277,12 @@ final class PiPView: NSView {
         return bounds.contains(p) ? self : nil
     }
 
+    /// The window server moves the window (0.23.4): the app used to move it itself at every mouse event, on the main thread that
+    /// also updates the times, the bar and the editor 30 times a second, so the window trailed the mouse in jerks. The corner it
+    /// goes to when let go is found once the drag is over (`PiPController.windowDidMove`).
     override func mouseDown(with event: NSEvent) {
         if event.clickCount == 2 { back(); return }
-        guard let w = window else { return }
-        let start = NSEvent.mouseLocation, origin = w.frame.origin
-        var moved = false
-        while let e = w.nextEvent(matching: [.leftMouseDragged, .leftMouseUp]) {
-            if e.type == .leftMouseUp { break }
-            let now = NSEvent.mouseLocation
-            if abs(now.x - start.x) + abs(now.y - start.y) > 3 { moved = true }
-            w.setFrameOrigin(NSPoint(x: origin.x + now.x - start.x, y: origin.y + now.y - start.y))
-        }
-        if moved { onMoved?() }
+        window?.performDrag(with: event)
     }
 
     override func keyDown(with event: NSEvent) {

@@ -538,6 +538,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
                             if let p = PiPController.shared.panel, f.count > 1 { let d = f[1].split(separator: ",").compactMap { Double($0) }
                                 if d.count == 2 { p.setFrameOrigin(NSPoint(x: p.frame.minX + d[0], y: p.frame.minY + d[1])) }
                                 print(String(format: "DEV_PIP let go at %.0f,%.0f", p.frame.minX, p.frame.minY)); PiPController.shared.snapToCorner(animate: false) }
+                        case "pipmove":
+                            // As the window server moves the window during a drag (0.23.4): only the origin changes; the controller
+                            // must notice the move by itself and, the mouse being up, put it into the nearest corner.
+                            if let p = PiPController.shared.panel, f.count > 1 { let d = f[1].split(separator: ",").compactMap { Double($0) }
+                                if d.count == 2 { p.setFrameOrigin(NSPoint(x: p.frame.minX + d[0], y: p.frame.minY + d[1])) }
+                                print(String(format: "DEV_PIP moved to %.0f,%.0f", p.frame.minX, p.frame.minY))
+                                try? await Task.sleep(nanoseconds: 800_000_000) }
+                        case "pipgrab":
+                            // A press on the picture (not a button) through the window: starts the window server's drag.
+                            if let p = PiPController.shared.panel, let v = p.contentView as? PiPView {
+                                let at = v.convert(NSPoint(x: v.bounds.midX, y: v.bounds.height * 0.75), to: nil)
+                                let hit = v.hitTest(v.convert(at, from: nil))
+                                if let down = NSEvent.mouseEvent(with: .leftMouseDown, location: at, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                                                                 windowNumber: p.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1) { p.sendEvent(down) }
+                                print("DEV_PIP grab hit \(type(of: hit ?? v)), returned without hanging")
+                            }
                         case "pipsize":
                             if let p = PiPController.shared.panel, f.count > 1, let nw = Double(f[1]) {
                                 p.setFrame(NSRect(x: p.frame.minX, y: p.frame.minY, width: nw, height: nw / (p.frame.width / p.frame.height)), display: true)

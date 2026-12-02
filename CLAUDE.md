@@ -224,6 +224,11 @@ save, an Advanced disclosure; buttons pinned at the bottom. Export sizes limit t
 `screencapture -l <n>` (a sheet does not draw into `cacheDisplay`).
 **0.14.1** The library's Text tab shows one group at a time (`TextLibrarySection`: Styles / Presets / Shapes / Stickers, own tab buttons that
 share the panel's width — a `.segmented` Picker asked for more width than the panel and pushed the column out; `MACPLAYER_TEXT_SECTION` for snapshots).
+**0.23.4** PiP drag: `PiPView.mouseDown` → `window.performDrag(with:)` (the window server moves it). The old `nextEvent` loop moved the
+window from the main thread, which also updates times/bar/editor ~30×/s: the window trailed the mouse in jerks (maintainer report).
+`PiPController.windowDidMove` (ignoring its own `placing` setFrames) polls every 50 ms until no mouse button is down, then
+`snapToCorner`. Debug `pipmove:dx,dy` (origin only, as the window server does) and `pipgrab` (a press on the picture).
+
 **0.23.3** PiP seek bar: `PiPScrubber` (flipped; 18 pt tall hit area along the bottom, 3→5 pt line and 5→7 pt knob on hover/drag;
 click = exact seek, drag = `player.scrub` ≤30/s then an exact seek on release; time labels above from `player.$currentTime`, the length
 from `session.duration` passed in; hidden for live). `PiPControlsView.control(at:)` = buttons or the bar. `PiPButton` now acts on mouse

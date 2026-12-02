@@ -1382,3 +1382,14 @@ Ghi nhận thêm: chữ luôn được vẽ trên mọi ảnh/lớp (thứ tự 
 
 **Chưa kiểm chứng:** chuột thật của người dùng; độ mượt khi kéo trên video dài nhiều giờ.
 
+
+## Bản 0.23.4 — Kéo cửa sổ hình trong hình mượt (02/12/2026)
+
+**Người bảo trì báo:** khi kéo cửa sổ hình trong hình (chưa thả chuột) cửa sổ rung/giật, lag.
+
+**Nguyên nhân:** app tự dời cửa sổ ở mỗi lần chuột nhích, trên luồng chính, trong khi luồng chính còn cập nhật thời gian, thanh tua và giao diện cửa sổ dựng khoảng 30 lần/giây, nên cửa sổ đuổi theo chuột không kịp. **Sửa:** giao việc kéo cho macOS (`performDrag`, như kéo thanh tiêu đề), cửa sổ bám chuột độc lập với việc app đang bận; khi thả chuột (app nhận biết cửa sổ đã dời và nút chuột đã nhả) mới hít vào góc gần nhất và ghi nhớ như cũ.
+
+**Kiểm thử trên cửa sổ thật** (bản debug, `--sandbox`, bản sao dự án): giả lập macOS dời cửa sổ (chỉ đổi vị trí, không gọi hàm hít góc): lên trên trái → tự về góc trên trái; xuống dưới → góc dưới trái; sang phải ở cỡ 400 → góc dưới phải; đóng/mở lại nhớ đúng góc và cỡ. Nhấn lên hình gọi việc kéo của hệ thống, không treo; các nút vẫn một lần bấm. Toàn bộ test qua.
+
+**Chưa kiểm chứng:** độ mượt khi kéo bằng chuột thật (việc kéo do macOS làm, không giả lập được bằng sự kiện tạo từ code).
+
