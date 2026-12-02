@@ -224,6 +224,13 @@ save, an Advanced disclosure; buttons pinned at the bottom. Export sizes limit t
 `screencapture -l <n>` (a sheet does not draw into `cacheDisplay`).
 **0.14.1** The library's Text tab shows one group at a time (`TextLibrarySection`: Styles / Presets / Shapes / Stickers, own tab buttons that
 share the panel's width — a `.segmented` Picker asked for more width than the panel and pushed the column out; `MACPLAYER_TEXT_SECTION` for snapshots).
+**0.23.2** PiP buttons are AppKit (`PiPControlsView`, flipped; `PiPButton`: `acceptsFirstMouse` true, round layer, pointing hand set
+from an `.activeAlways` tracking area — cursor rects only work in the key window, and the non-activating panel rarely is). SwiftUI
+buttons in that panel spent the first click making it key: every button needed two clicks. `PiPView.hitTest` hands a point to
+`controls.button(at:)` converted into the flipped controls view (unconverted, the top buttons missed). 10 s back/on (`skipSeconds`,
+hidden for live), ← → in the window. Debug `pipclick:<close|back|rewind|play|forward>` = one mouse down/up through `panel.sendEvent`
+(up posted first) with the panel not key; `pipcursor`.
+
 **0.23.1** PiP controls: `NSHostingView.safeAreaRegions = []` + `.ignoresSafeArea()` — the hidden (full-size) title bar made SwiftUI keep
 its height free, so the shade and top buttons started a band below the top edge. Debug step `piphover[:off]`.
 

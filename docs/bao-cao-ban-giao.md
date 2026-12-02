@@ -1360,3 +1360,14 @@ Ghi nhận thêm: chữ luôn được vẽ trên mọi ảnh/lớp (thứ tự 
 
 **Chưa kiểm chứng:** rê chuột thật (ảnh chụp dùng bước debug bật các nút).
 
+
+## Bản 0.23.2 — Nút hình trong hình: một lần bấm, con trỏ bàn tay, lùi/tiến 10 giây (02/12/2026)
+
+**Người bảo trì báo:** các nút trên lớp phủ phải bấm hai lần mới chạy; muốn con trỏ bàn tay khi rê lên nút; thêm nút lùi/tiến 10 giây.
+
+**Nguyên nhân:** cửa sổ nổi cố ý không lấy tiêu điểm (để không kéo MacPlayer ra trước ứng dụng đang dùng). Nút SwiftUI trong cửa sổ đó dùng cú bấm đầu để chọn cửa sổ, nên lần thứ hai mới chạy. **Sửa:** làm lại các nút bằng nút AppKit nhận ngay cú bấm đầu; con trỏ bàn tay đặt theo vùng theo dõi chuột (vùng con trỏ của AppKit chỉ chạy ở cửa sổ đang chọn). Thêm lùi/tiến 10 giây hai bên nút phát (ẩn khi phát trực tiếp) và phím ← →. Khi thử phát hiện thêm: hai nút ở mép trên (đóng, về lại cửa sổ) không nhận bấm vì tọa độ của lớp nút lật trục dọc; đã sửa.
+
+**Kiểm thử trên cửa sổ thật** (bản debug, `--sandbox`, bản sao dự án; mỗi lần bấm là một lần nhấn + nhả chuột gửi qua chính cửa sổ nổi khi nó chưa được chọn): phát/tạm dừng đổi đúng sau một lần bấm; tiến 10 giây 303,3 → 313,5; lùi 10 giây 314,5 → 304,7; về lại cửa sổ đóng cửa sổ nổi; đóng thì tắt cửa sổ nổi và tạm dừng; cỡ 300 điểm vẫn đúng. Con trỏ thành bàn tay khi vào nút, về mũi tên khi rời. Ảnh chụp cửa sổ nổi ở cỡ 622 và 300. Toàn bộ test qua.
+
+**Chưa kiểm chứng:** chuột thật của người dùng (sự kiện được tạo bằng code, đi qua đúng đường xử lý của cửa sổ).
+

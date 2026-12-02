@@ -548,6 +548,37 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
                                 try? t.run(); t.waitUntilExit() }
                         case "pipright": print("DEV_PIP right-click menu: \(canvasMenu(s)?.items.map(\.title) ?? [])")
                         case "pipclose": PiPController.shared.close(pause: true)
+                        case "pipclick":
+                            // One press and release through the floating window itself, while it is not the key window (as a real
+                            // first click on it from another app), on a button by name: close back rewind play forward.
+                            if let p = PiPController.shared.panel, let v = p.contentView as? PiPView, f.count > 1,
+                               let b = ["close": v.controls.close, "back": v.controls.back, "rewind": v.controls.rewind, "play": v.controls.play, "forward": v.controls.forward][f[1]] {
+                                p.resignKey()
+                                let at = b.convert(NSPoint(x: b.bounds.midX, y: b.bounds.midY), to: nil)
+                                let before = s.player.currentTime.seconds, wasPlaying = s.player.isPlaying, wasKey = p.isKeyWindow
+                                func ev(_ t: NSEvent.EventType) -> NSEvent? {
+                                    NSEvent.mouseEvent(with: t, location: at, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                                                       windowNumber: p.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: t == .leftMouseDown ? 1 : 0)
+                                }
+                                if let down = ev(.leftMouseDown), let up = ev(.leftMouseUp) {
+                                    NSApp.postEvent(up, atStart: false)
+                                    p.sendEvent(down)
+                                }
+                                try? await Task.sleep(nanoseconds: 600_000_000)
+                                print(String(format: "DEV_PIP click %@ (window key before: %@): hit %@ | time %.1f → %.1f | playing %@ → %@ | open %@", f[1], wasKey ? "yes" : "no",
+                                             String(describing: type(of: v.hitTest(v.convert(at, from: nil).applying(.identity)) ?? v)), before, s.player.currentTime.seconds,
+                                             wasPlaying ? "yes" : "no", s.player.isPlaying ? "yes" : "no", PiPController.shared.isOpen ? "yes" : "no"))
+                            }
+                        case "pipcursor":
+                            if let v = PiPController.shared.panel?.contentView as? PiPView {
+                                let b = v.controls.play
+                                if let e = NSEvent.enterExitEvent(with: .mouseEntered, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: v.window?.windowNumber ?? 0,
+                                                                  context: nil, eventNumber: 0, trackingNumber: 0, userData: nil) { b.mouseEntered(with: e) }
+                                print("DEV_PIP cursor over a button is the pointing hand: \(NSCursor.current == NSCursor.pointingHand)")
+                                if let e = NSEvent.enterExitEvent(with: .mouseExited, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: v.window?.windowNumber ?? 0,
+                                                                  context: nil, eventNumber: 0, trackingNumber: 0, userData: nil) { b.mouseExited(with: e) }
+                                print("DEV_PIP cursor after leaving it is the arrow: \(NSCursor.current == NSCursor.arrow)")
+                            }
                         case "piphover": (PiPController.shared.panel?.contentView as? PiPView)?.showControls(f.count < 2 || f[1] != "off")
                         case "pipback": PiPController.shared.returnToWindow()
                         default: break

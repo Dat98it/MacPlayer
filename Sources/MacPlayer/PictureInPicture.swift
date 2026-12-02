@@ -200,10 +200,10 @@ final class PiPPanel: NSPanel {
     override var canBecomeKey: Bool { true }
 }
 
-/// The picture, and over it, while the mouse is on it, the buttons: back to the window, play/pause, close.
+/// The picture, and over it, while the mouse is on it, the buttons: close, back to the window, 10 s back, play/pause, 10 s on.
 final class PiPView: NSView {
     private let playerView = AVPlayerView()
-    private let controls: NSHostingView<AnyView>
+    let controls: PiPControlsView
     private let player: PlayerController
     private let back: () -> Void
     var onMoved: (() -> Void)?
@@ -211,7 +211,7 @@ final class PiPView: NSView {
     init(player: PlayerController, back: @escaping () -> Void, close: @escaping () -> Void) {
         self.player = player
         self.back = back
-        controls = NSHostingView(rootView: AnyView(LanguageRoot(PiPControls(player: player, back: back, close: close))))
+        controls = PiPControlsView(player: player, back: back, close: close)
         super.init(frame: .zero)
         wantsLayer = true
         layer?.backgroundColor = NSColor.black.cgColor
@@ -219,20 +219,18 @@ final class PiPView: NSView {
         playerView.controlsStyle = .none
         playerView.allowsMagnification = false
         playerView.showsFullScreenToggleButton = false
-        for v in [playerView as NSView, controls] { v.translatesAutoresizingMaskIntoConstraints = false; addSubview(v) }
-        NSLayoutConstraint.activate([
-            playerView.leadingAnchor.constraint(equalTo: leadingAnchor), playerView.trailingAnchor.constraint(equalTo: trailingAnchor),
-            playerView.topAnchor.constraint(equalTo: topAnchor), playerView.bottomAnchor.constraint(equalTo: bottomAnchor),
-            controls.leadingAnchor.constraint(equalTo: leadingAnchor), controls.trailingAnchor.constraint(equalTo: trailingAnchor),
-            controls.topAnchor.constraint(equalTo: topAnchor), controls.bottomAnchor.constraint(equalTo: bottomAnchor),
-        ])
+        addSubview(playerView)
+        addSubview(controls)
         controls.alphaValue = 0
-        // The hidden title bar lies over the picture (full-size content): without this SwiftUI kept its height free at the top,
-        // and the shade and the top buttons started a band below the window's edge (0.23.1, seen by the maintainer).
-        controls.safeAreaRegions = []
     }
 
     required init?(coder: NSCoder) { fatalError() }
+
+    override func layout() {
+        super.layout()
+        playerView.frame = bounds
+        controls.frame = bounds
+    }
 
     override var acceptsFirstResponder: Bool { true }
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
@@ -244,18 +242,20 @@ final class PiPView: NSView {
         addTrackingArea(NSTrackingArea(rect: bounds, options: [.mouseEnteredAndExited, .activeAlways, .inVisibleRect], owner: self))
     }
     override func mouseEntered(with event: NSEvent) { showControls(true) }
-    override func mouseExited(with event: NSEvent) { showControls(false) }
+    override func mouseExited(with event: NSEvent) { showControls(false); NSCursor.arrow.set() }
     /// For the debug steps: the buttons shown as if the mouse were on the picture.
     var controlsShown: Bool { controls.alphaValue > 0.5 }
     func showControls(_ on: Bool) {
         NSAnimationContext.runAnimationGroup { $0.duration = 0.15; controls.animator().alphaValue = on ? 1 : 0 }
     }
 
-    // A drag anywhere on the picture moves the window; letting go puts it into the nearest corner. A double-click goes back.
+    // A button takes its click; anywhere else a drag moves the window (letting go puts it into the nearest corner) and a
+    // double-click goes back.
     override func hitTest(_ point: NSPoint) -> NSView? {
-        // The buttons take their clicks; the rest of the picture belongs to this view (for moving).
-        if let hit = controls.hitTest(convert(point, from: superview)), hit !== controls, controls.alphaValue > 0.5 { return hit }
-        return frame.contains(point) ? self : nil
+        let p = convert(point, from: superview)
+        // The buttons' frames are in the (flipped) controls view's own coordinates.
+        if let b = controls.button(at: controls.convert(p, from: self)) { return b }
+        return bounds.contains(p) ? self : nil
     }
 
     override func mouseDown(with event: NSEvent) {
@@ -273,46 +273,127 @@ final class PiPView: NSView {
     }
 
     override func keyDown(with event: NSEvent) {
-        if event.charactersIgnoringModifiers == " " { player.togglePlay() } else { super.keyDown(with: event) }
+        switch event.charactersIgnoringModifiers {
+        case " ": player.togglePlay()
+        case String(UnicodeScalar(NSLeftArrowFunctionKey)!): player.skip(seconds: -PiPControlsView.skipSeconds)
+        case String(UnicodeScalar(NSRightArrowFunctionKey)!): player.skip(seconds: PiPControlsView.skipSeconds)
+        default: super.keyDown(with: event)
+        }
     }
 }
 
-/// The buttons on the floating picture.
-struct PiPControls: View {
-    @ObservedObject var player: PlayerController
-    let back: () -> Void
-    let close: () -> Void
+/// The shade and the buttons over the floating picture. AppKit buttons, not SwiftUI ones: the window never becomes the active
+/// app's window (it must not pull MacPlayer to the front), and a SwiftUI button there used its first click only to make the window
+/// key — every button needed two clicks (0.23.2, found by the maintainer). These take the first click.
+final class PiPControlsView: NSView {
+    static let skipSeconds = 10.0
+    let close = PiPButton(symbol: "xmark", size: 12, label: L("Close"))
+    let back = PiPButton(symbol: "pip.exit", size: 12, label: L("Back to the window"))
+    let rewind = PiPButton(symbol: "gobackward.10", size: 15, label: L("Back 10 seconds"))
+    let play = PiPButton(symbol: "pause.fill", size: 20, label: L("Pause"))
+    let forward = PiPButton(symbol: "goforward.10", size: 15, label: L("Forward 10 seconds"))
+    private let shade = CAGradientLayer()
+    private let player: PlayerController
+    private var bag = Set<AnyCancellable>()
 
-    var body: some View {
-        ZStack {
-            LinearGradient(colors: [.black.opacity(0.55), .clear, .clear, .black.opacity(0.45)], startPoint: .top, endPoint: .bottom)
-                .allowsHitTesting(false)
-            VStack {
-                HStack {
-                    round("xmark", L("Close"), close)
-                    Spacer()
-                    round("pip.exit", L("Back to the window"), back)
-                }
-                Spacer()
-                round(player.isPlaying ? "pause.fill" : "play.fill", player.isPlaying ? L("Pause") : L("Play"), big: true) { player.togglePlay() }
-                Spacer()
-            }
-            .padding(8)
-        }
-        .ignoresSafeArea()
+    var buttons: [PiPButton] { [close, back, rewind, play, forward] }
+
+    init(player: PlayerController, back goBack: @escaping () -> Void, close shut: @escaping () -> Void) {
+        self.player = player
+        super.init(frame: .zero)
+        wantsLayer = true
+        shade.colors = [NSColor.black.withAlphaComponent(0.55).cgColor, NSColor.clear.cgColor, NSColor.clear.cgColor, NSColor.black.withAlphaComponent(0.45).cgColor]
+        shade.locations = [0, 0.35, 0.65, 1]
+        layer?.addSublayer(shade)
+        close.onClick = shut
+        back.onClick = goBack
+        rewind.onClick = { [weak player] in player?.skip(seconds: -Self.skipSeconds) }
+        play.onClick = { [weak player] in player?.togglePlay() }
+        forward.onClick = { [weak player] in player?.skip(seconds: Self.skipSeconds) }
+        buttons.forEach(addSubview)
+        player.$isPlaying.receive(on: DispatchQueue.main).sink { [weak self] on in
+            self?.play.setSymbol(on ? "pause.fill" : "play.fill", label: on ? L("Pause") : L("Play"))
+        }.store(in: &bag)
+        // A live stream cannot be moved along.
+        player.$isLive.receive(on: DispatchQueue.main).sink { [weak self] live in
+            self?.rewind.isHidden = live; self?.forward.isHidden = live
+        }.store(in: &bag)
     }
 
-    private func round(_ symbol: String, _ label: String, big: Bool = false, _ action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Image(systemName: symbol)
-                .font(.system(size: big ? 20 : 12, weight: .semibold))
-                .foregroundColor(.white)
-                .frame(width: big ? 44 : 26, height: big ? 44 : 26)
-                .background(Circle().fill(Color.black.opacity(0.45)))
-        }
-        .buttonStyle(.plain)
-        .help(label)
-        .accessibilityLabel(label)
+    required init?(coder: NSCoder) { fatalError() }
+
+    override var isFlipped: Bool { true }
+
+    override func layout() {
+        super.layout()
+        CATransaction.begin(); CATransaction.setDisableActions(true)
+        shade.frame = bounds
+        CATransaction.commit()
+        let small = 26.0, big = 44.0, side = 34.0, pad = 8.0
+        close.frame = NSRect(x: pad, y: pad, width: small, height: small)
+        back.frame = NSRect(x: bounds.width - pad - small, y: pad, width: small, height: small)
+        // The play button in the middle, 10 s back and on at its sides (closer together in a small window).
+        let gap = min(28.0, max(10.0, bounds.width * 0.05))
+        play.frame = NSRect(x: bounds.midX - big / 2, y: bounds.midY - big / 2, width: big, height: big)
+        rewind.frame = NSRect(x: play.frame.minX - gap - side, y: bounds.midY - side / 2, width: side, height: side)
+        forward.frame = NSRect(x: play.frame.maxX + gap, y: bounds.midY - side / 2, width: side, height: side)
+    }
+
+    /// The visible button under a point of this view, if any.
+    func button(at p: NSPoint) -> PiPButton? { buttons.first { !$0.isHidden && $0.frame.contains(p) } }
+
+    override func hitTest(_ point: NSPoint) -> NSView? { button(at: convert(point, from: superview)) }
+}
+
+/// A round button over the picture: acts on the first click (also when its window is not the key one) and shows the pointing hand.
+final class PiPButton: NSButton {
+    var onClick: (() -> Void)?
+
+    init(symbol: String, size: CGFloat, label: String) {
+        super.init(frame: .zero)
+        isBordered = false
+        bezelStyle = .regularSquare
+        imagePosition = .imageOnly
+        contentTintColor = .white
+        symbolConfiguration = NSImage.SymbolConfiguration(pointSize: size, weight: .semibold)
+        wantsLayer = true
+        layer?.backgroundColor = NSColor.black.withAlphaComponent(0.45).cgColor
+        target = self
+        action = #selector(clicked)
+        setSymbol(symbol, label: label)
+    }
+
+    required init?(coder: NSCoder) { fatalError() }
+
+    func setSymbol(_ symbol: String, label: String) {
+        image = NSImage(systemSymbolName: symbol, accessibilityDescription: label)
+        toolTip = label
+        setAccessibilityLabel(label)
+    }
+
+    @objc private func clicked() { onClick?() }
+
+    override func layout() {
+        super.layout()
+        layer?.cornerRadius = bounds.height / 2
+    }
+
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+
+    // The pointing hand: cursor rectangles only work in the key window, and this one rarely is, so the tracking area sets it.
+    override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        trackingAreas.forEach(removeTrackingArea)
+        addTrackingArea(NSTrackingArea(rect: bounds, options: [.mouseEnteredAndExited, .mouseMoved, .cursorUpdate, .activeAlways, .inVisibleRect], owner: self))
+    }
+    override func mouseEntered(with event: NSEvent) { hovering = true; NSCursor.pointingHand.set() }
+    override func mouseMoved(with event: NSEvent) { NSCursor.pointingHand.set() }
+    override func cursorUpdate(with event: NSEvent) { NSCursor.pointingHand.set() }
+    override func mouseExited(with event: NSEvent) { hovering = false; NSCursor.arrow.set() }
+    override func resetCursorRects() { addCursorRect(bounds, cursor: .pointingHand) }
+
+    private(set) var hovering = false {
+        didSet { layer?.backgroundColor = NSColor.black.withAlphaComponent(hovering ? 0.7 : 0.45).cgColor }
     }
 }
 
