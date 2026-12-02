@@ -412,12 +412,23 @@ public enum HighlightFinder {
         // Goals first. With replays, the goal is the action just before the replay nearest to the moment the new score was first read
         // (from 90 s before the old score was last read: the scoreboard is put right by hand, at times a minute late): 25 s, so the
         // attack that led to it, the shot and the cheering are in. Without, the most exciting moment of the 90 s before the new score was read.
-        let goalCalls = s.goals.map { loudestCall(s, from: $0.firstNew - 120, to: $0.firstNew + 5) }
+        // Each goal's call is looked for after the board showed the goal before it (0.22.14): two goals 80 s apart (FC98's 1-5
+        // and 2-5) both found the first one's call, and the second goal was dropped as a copy of the first.
+        let goalCalls = s.goals.enumerated().map { i, g in
+            loudestCall(s, from: max(g.firstNew - 120, i > 0 ? s.goals[i - 1].firstNew : -.infinity), to: g.firstNew + 5)
+        }
         for (gi, g) in s.goals.enumerated() {
             var start: Double, end: Double
             if let call = goalCalls[gi] {
                 // The live goal and the replay have separate boundaries: a short lead-in must not also shorten the replay's tail.
                 start = call - 12; end = call + 8
+                // The broadcast may replay the goal before its GOAL graphic and the new score (VSC 0-2, 0.22.14: ball in the net at
+                // 2640 s, replay 2648–2657 s, GOAL 2664 s): a paired replay opening up to 25 s before the call is the goal's own, and
+                // the live goal is just before it. Not further back: 41 s before the 0-1 call a replay showed an earlier chance.
+                if let open = replays.filter({ $0.end - $0.start >= 4 && $0.start >= call - 25 && $0.start <= call - 3 }).map(\.start).min() {
+                    let before = taken.filter { $0.end <= call }.map(\.end).max() ?? first
+                    start = max(before, min(start, open - 1.2 - 12))
+                }
                 let next = goalCalls.dropFirst(gi + 1).compactMap { $0 }.min() ?? .infinity
                 if let k = replays.indices.filter({ replays[$0].end - replays[$0].start >= 4
                     && replays[$0].start >= call - 2 && replays[$0].start <= min(call + 60, next - 12) && replays[$0].end + replayExit <= next - 12 })

@@ -224,6 +224,12 @@ save, an Advanced disclosure; buttons pinned at the bottom. Export sizes limit t
 `screencapture -l <n>` (a sheet does not draw into `cacheDisplay`).
 **0.14.1** The library's Text tab shows one group at a time (`TextLibrarySection`: Styles / Presets / Shapes / Stickers, own tab buttons that
 share the panel's width — a `.segmented` Picker asked for more width than the panel and pushed the column out; `MACPLAYER_TEXT_SECTION` for snapshots).
+**0.22.14** Goal by call: a paired replay opening 3–25 s before the call is the goal's own (VSC 0-2: ball in at 2640, replay
+2648–2657, GOAL 2664) → start = open − 13.2 (not before the previous taken moment); 41 s before the 0-1 call a replay was an earlier
+chance, hence 25 s. Each goal's call is searched from the previous goal's `firstNew` (FC98 1-5/2-5, 80 s apart, shared one call and
+2-5 was dropped since 0.22.12; 7/7 again). Tests `aGoalReplayedBeforeItsLateCallStartsAtTheLiveGoal`, `twoGoalsCloseTogetherKeepTheirOwnCalls`.
+Verified on a whole-match copy of the VSC project in `--sandbox` (the maintainer's MacPlayer was open): find → make → export.
+
 **0.22.13** Complete goal replays: `replays` matches whole-frame wipes plus the central 6×3 part of the 16×9 thumb for floating
 logos, using local motion too. Collects all brief recurring logo faces, merges sightings, then pairs openings/exits (the old first
 template lost rotating-logo exits). Goal-call lead stays 12 s; the first paired replay after the call (up to 60 s, before another

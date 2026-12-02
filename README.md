@@ -2,7 +2,7 @@
 
 Xem và chỉnh sửa **video lẫn ảnh**: cắt đoạn, ghép nhiều video, chỉnh màu chuyên nghiệp (đường cong, bánh xe màu, HSL, LUT), tách nền và mặt nạ, chuyển cảnh và keyframe, hiệu ứng giọng, chữ và hình dán, rồi xuất ngay trên Mac. Mọi xử lý diễn ra trên máy; không có tài khoản, không thu thập dữ liệu. Từ 0.15 app chỉ dùng mạng khi bạn tự dán một link video/ảnh để xem (Tệp ▸ Mở link…), ngoài ra không kết nối đi đâu.
 
-> **Trạng thái: bản 0.22.13 miễn phí (MIT), ký ad-hoc, chưa notarize.** Cài đặt và chia sẻ: [MacPlayer-Cai-dat-va-chia-se.md](MacPlayer-Cai-dat-va-chia-se.md). **Hướng dẫn sử dụng đầy đủ: [docs/huong-dan-su-dung.md](docs/huong-dan-su-dung.md).** Không có thanh toán/cấp phép/tự cập nhật. Xem [docs/bao-cao-ban-giao.md](docs/bao-cao-ban-giao.md) để biết chính xác cái gì đã làm, đã kiểm thử và chưa làm.
+> **Trạng thái: bản 0.22.14 miễn phí (MIT), ký ad-hoc, chưa notarize.** Cài đặt và chia sẻ: [MacPlayer-Cai-dat-va-chia-se.md](MacPlayer-Cai-dat-va-chia-se.md). **Hướng dẫn sử dụng đầy đủ: [docs/huong-dan-su-dung.md](docs/huong-dan-su-dung.md).** Không có thanh toán/cấp phép/tự cập nhật. Xem [docs/bao-cao-ban-giao.md](docs/bao-cao-ban-giao.md) để biết chính xác cái gì đã làm, đã kiểm thử và chưa làm.
 
 ## Yêu cầu
 
@@ -150,6 +150,7 @@ Mở một dự án video là thấy ngay bố cục quen thuộc của các app
 - **0.22.6:** pha đá phạt được đài chiếu lại mang tên **Đá phạt** (trước là Pha nguy hiểm), bắt đầu từ lúc chuẩn bị, kèm đoạn chiếu lại.
 - **0.22.7:** bắt được đá phạt nguy hiểm quay từ xa (lúc chuẩn bị cầu thủ vẫn đi lại, cú đá làm hình đổi ít): ví dụ 15:56 của trận FC98–FC 2K3. Mỗi pha đá phạt bắt đầu 8 giây trước cú đá.
 - **0.22.8:** bắt cả phạt góc/đá phạt khi Vision không thấy người trong cả hình ban đêm (ví dụ phạt góc 19:58); mọi pha đá phạt đông người đều được giữ (bỏ giới hạn 6 pha).
+- **0.22.14:** bàn thắng mà đài chiếu lại trước khi hiện chữ GOAL (chữ GOAL trễ tới 25 giây) giờ bắt đầu ngay trước pha ghi bàn trực tiếp, không còn mở đầu bằng đuôi đoạn chiếu lại (trận VSC, bàn 0-2); hai bàn cách nhau chưa tới 2 phút không còn bị gộp mất một bàn (trận FC98 lại đủ 7 bàn).
 - **0.22.13:** bật **Kèm đoạn chiếu lại sau bàn thắng** giữ trọn đoạn chiếu lại và hiệu ứng chuyển về trận đấu, kể cả logo nhỏ xoay trên nền sân. Phần dẫn trước bàn thắng vẫn ngắn; tắt tùy chọn thì chỉ giữ pha trực tiếp.
 - **0.22.12:** highlight bỏ **Hết hiệp 1 / Bắt đầu hiệp 2**; bàn thắng định vị theo tiếng hô giữ khoảng **12 giây dẫn vào** thay vì một phút. Nhận diện **bảng đội hình** bằng chữ trên hình, ưu tiên hơn cảnh xếp hàng khi ra sân; giữ cả hai đội và nối liên tục phần đọc tên còn lại sang khai cuộc.
 - **0.22.11:** highlight dựng xong không còn vỡ tiếng: khi cân bằng âm lượng, app không tăng đoạn nào quá mức để đỉnh vượt −2 dBFS (đo đỉnh thật từng kênh). Đã xuất bản highlight trận VSC bằng app và đo: 0 mẫu chạm 0 dBFS (bản trước 466 mẫu).

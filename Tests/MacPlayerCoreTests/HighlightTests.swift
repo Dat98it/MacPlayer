@@ -663,6 +663,36 @@ struct GoalCallTests {
         }
     }
 
+    @Test func twoGoalsCloseTogetherKeepTheirOwnCalls() {
+        // FC98 (0.22.14): 1-5 read at 4490 s, 2-5 at 4570 s; the first call louder. Both goals, each at its own call.
+        let n = 4000
+        var s = HighlightSignals(start: 0, step: 0.2, motion: (0..<n).map { 0.03 + 0.008 * sin(Double($0) * 1.3) },
+                                 loudness: (0..<n).map { -25 + 2 * sin(Double($0) * 0.7) })
+        for i in 0..<n where s.time(i) >= 450 && s.time(i) < 453 { s.loudness[i] = -2 }
+        for i in 0..<n where s.time(i) >= 545 && s.time(i) < 548 { s.loudness[i] = -6 }
+        s.goals = [ScoreChange(from: (0, 4), to: (1, 4), lastOld: 460, firstNew: 490), ScoreChange(from: (1, 4), to: (2, 4), lastOld: 550, firstNew: 570)]
+        let goals = HighlightFinder.moments(s).filter { $0.event == .goal }
+        #expect(goals.count == 2, "\(goals)")
+        #expect(goals.contains { $0.goal == "2-4" && $0.start >= 530 && $0.start <= 535 }, "the second goal at its own call: \(goals)")
+    }
+
+    @Test func aGoalReplayedBeforeItsLateCallStartsAtTheLiveGoal() {
+        // VSC 0-2 (0.22.14): ball in the net at 2640 s, replay 2648–2657 s, GOAL graphic and loud call at 2664 s. Here: a replay
+        // 200–218 s and the call at 210 s: the clip starts 12 s before the replay opened, not 12 s before the call.
+        func at(_ call: Double) -> HighlightFinder.Moment? {
+            var s = smallLogoBroadcast()
+            s.loudness = Array(repeating: -25, count: s.count)
+            for i in 0..<s.count where s.time(i) >= call && s.time(i) < call + 3 { s.loudness[i] = -4 }
+            s.goals = [ScoreChange(from: (0, 0), to: (0, 1), lastOld: call - 5, firstNew: call + 4)]
+            return HighlightFinder.moments(s).first { $0.goal == "0-1" }
+        }
+        let late = at(210)
+        #expect(late.map { $0.start >= 185 && $0.start <= 188 } == true, "from just before the replay's own goal: \(String(describing: late))")
+        // 41 s before the call (VSC 0-1) the replay was of an earlier chance: the short lead-in stays.
+        let far = at(241)
+        #expect(far.map { $0.start >= 228 && $0.start <= 230 } == true, "a replay 41 s before the call is another moment: \(String(describing: far))")
+    }
+
     @Test func pregameAndHalfTimeRecapReplaysDoNotReturnToTheHighlight() {
         var s = smallLogoBroadcast(); s.goals = []
         s.periods = [MatchPeriod(kickoff: 150, end: 250), MatchPeriod(kickoff: 350, end: 450)]
