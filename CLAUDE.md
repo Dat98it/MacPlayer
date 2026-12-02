@@ -224,6 +224,9 @@ save, an Advanced disclosure; buttons pinned at the bottom. Export sizes limit t
 `screencapture -l <n>` (a sheet does not draw into `cacheDisplay`).
 **0.14.1** The library's Text tab shows one group at a time (`TextLibrarySection`: Styles / Presets / Shapes / Stickers, own tab buttons that
 share the panel's width — a `.segmented` Picker asked for more width than the panel and pushed the column out; `MACPLAYER_TEXT_SECTION` for snapshots).
+**0.23.1** PiP controls: `NSHostingView.safeAreaRegions = []` + `.ignoresSafeArea()` — the hidden (full-size) title bar made SwiftUI keep
+its height free, so the shade and top buttons started a band below the top edge. Debug step `piphover[:off]`.
+
 **0.23.0 Picture in picture** (like Arc). Core `PictureInPicture.swift`: `PiPRect`, `PiPCorner`, `PiPPlacement`, `PiPLayout`
 (`key(linkHost:)` = "site:<host>" without www., else "files"; `defaultWidth` ¼ screen 320–640; `size` keeps the aspect, ≥240, ≤60 % each way;
 `frame` in a corner 16 pt in; `nearestCorner`), `PiPAuto` (`opens` only when enabled+playing+picture+not open; `closesOnReturn` only if it

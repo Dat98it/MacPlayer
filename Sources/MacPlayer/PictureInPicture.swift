@@ -227,6 +227,9 @@ final class PiPView: NSView {
             controls.topAnchor.constraint(equalTo: topAnchor), controls.bottomAnchor.constraint(equalTo: bottomAnchor),
         ])
         controls.alphaValue = 0
+        // The hidden title bar lies over the picture (full-size content): without this SwiftUI kept its height free at the top,
+        // and the shade and the top buttons started a band below the window's edge (0.23.1, seen by the maintainer).
+        controls.safeAreaRegions = []
     }
 
     required init?(coder: NSCoder) { fatalError() }
@@ -242,6 +245,8 @@ final class PiPView: NSView {
     }
     override func mouseEntered(with event: NSEvent) { showControls(true) }
     override func mouseExited(with event: NSEvent) { showControls(false) }
+    /// For the debug steps: the buttons shown as if the mouse were on the picture.
+    var controlsShown: Bool { controls.alphaValue > 0.5 }
     func showControls(_ on: Bool) {
         NSAnimationContext.runAnimationGroup { $0.duration = 0.15; controls.animator().alphaValue = on ? 1 : 0 }
     }
@@ -294,6 +299,7 @@ struct PiPControls: View {
             }
             .padding(8)
         }
+        .ignoresSafeArea()
     }
 
     private func round(_ symbol: String, _ label: String, big: Bool = false, _ action: @escaping () -> Void) -> some View {

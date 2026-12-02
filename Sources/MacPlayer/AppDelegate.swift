@@ -548,6 +548,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
                                 try? t.run(); t.waitUntilExit() }
                         case "pipright": print("DEV_PIP right-click menu: \(canvasMenu(s)?.items.map(\.title) ?? [])")
                         case "pipclose": PiPController.shared.close(pause: true)
+                        case "piphover": (PiPController.shared.panel?.contentView as? PiPView)?.showControls(f.count < 2 || f[1] != "off")
                         case "pipback": PiPController.shared.returnToWindow()
                         default: break
                         }

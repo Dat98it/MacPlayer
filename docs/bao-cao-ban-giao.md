@@ -1349,3 +1349,14 @@ Ghi nhận thêm: chữ luôn được vẽ trên mọi ảnh/lớp (thứ tự 
 
 **Chưa kiểm chứng:** thao tác bằng chuột/phím thật (kéo, rê chuột hiện nút, kéo mép, nhấp đúp, Space) và các thông báo của AppKit (rời app, đổi cửa sổ, thu xuống Dock) — các bước debug gọi thẳng đúng các hàm xử lý đó, không qua chuột thật (quy tắc không điều khiển chuột trên máy người bảo trì); máy nhiều màn hình thật; link trên mạng thật (khoá theo trang chỉ thử bằng test).
 
+
+## Bản 0.23.1 — Lớp phủ cửa sổ hình trong hình phủ kín (02/12/2026)
+
+**Người bảo trì báo (ảnh chụp):** khi rê chuột vào cửa sổ nổi, lớp phủ tối và các nút bắt đầu thấp hơn mép trên, không phủ hết cửa sổ video.
+
+**Nguyên nhân:** cửa sổ nổi có thanh tiêu đề ẩn nằm đè lên hình; SwiftUI coi chiều cao thanh đó là vùng an toàn và chừa trống phía trên. **Sửa:** khung nút bỏ qua vùng an toàn (`safeAreaRegions = []`, `.ignoresSafeArea()`).
+
+**Kiểm thử:** chụp riêng cửa sổ nổi với các nút đang hiện (bản debug, `--sandbox`, bản sao dự án): lớp tối phủ từ mép trên, nút đóng và nút về lại cửa sổ sát hai góc trên, nút tạm dừng ở giữa; cỡ 622 và 360 điểm. Toàn bộ test qua.
+
+**Chưa kiểm chứng:** rê chuột thật (ảnh chụp dùng bước debug bật các nút).
+
