@@ -24,6 +24,52 @@ private let allPlayable: (PlaylistItem) -> Bool = { _ in true }
 
 private func title(_ c: PlaylistCursor, _ id: UUID) -> String { c.items.first { $0.id == id }!.title }
 
+@Suite struct PlaylistLookAheadTests {
+    /// The floating window's Previous/Next buttons (0.23.6) are dimmed exactly when the real step would play nothing,
+    /// and looking never moves the cursor. Every mode, repeat, position and unplayable pattern of a 4-item list.
+    @Test func lookingAheadAgreesWithReallyStepping() {
+        let patterns: [Set<Int>] = [[], [0], [3], [1, 2], [0, 1, 2, 3]]
+        var checked = 0
+        for mode in [PlayMode.sequential, .shuffle] {
+            for rep in [RepeatMode.off, .all] {
+                for at in [-1, 0, 1, 3] {
+                    for bad in patterns {
+                        let p = list(["a", "b", "c", "d"], mode: mode, rep: rep)
+                        let playable: (PlaylistItem) -> Bool = { it in !bad.contains(p.items.firstIndex { $0.id == it.id } ?? -1) }
+                        func made() -> PlaylistCursor {
+                            let c = cursor(p, seed: 7)
+                            if at >= 0 { c.select(p.items[at].id) }
+                            // Some history for shuffle's Previous.
+                            if mode == .shuffle, at >= 0 { _ = c.next(userInitiated: true, isPlayable: playable) }
+                            return c
+                        }
+                        let look = made(), forward = made(), backward = made()
+                        let before = look.current
+                        let n = look.hasNext(isPlayable: playable), pv = look.hasPrevious(isPlayable: playable)
+                        #expect(look.current == before, "looking moved the cursor")
+                        if case .play = forward.next(userInitiated: true, isPlayable: playable) { #expect(n, "next plays: \(mode) \(rep) at \(at) bad \(bad)") }
+                        else { #expect(!n, "next plays nothing: \(mode) \(rep) at \(at) bad \(bad)") }
+                        if case .play = backward.previous(isPlayable: playable) { #expect(pv, "previous plays: \(mode) \(rep) at \(at) bad \(bad)") }
+                        else { #expect(!pv, "previous plays nothing: \(mode) \(rep) at \(at) bad \(bad)") }
+                        checked += 1
+                    }
+                }
+            }
+        }
+        #expect(checked == 80)
+    }
+
+    @Test func theEndsOfAListDimTheirButton() {
+        let p = list(["a", "b", "c"])
+        let first = cursor(p); first.select(p.items[0].id)
+        #expect(!first.hasPrevious(isPlayable: allPlayable) && first.hasNext(isPlayable: allPlayable))
+        let last = cursor(p); last.select(p.items[2].id)
+        #expect(last.hasPrevious(isPlayable: allPlayable) && !last.hasNext(isPlayable: allPlayable))
+        let wrap = cursor(list(["a", "b", "c"], rep: .all)); wrap.select(wrap.items[2].id)
+        #expect(wrap.hasNext(isPlayable: allPlayable), "repeat all goes round")
+    }
+}
+
 @Suite struct PlaylistCursorTests {
     @Test func sequentialPlaysInOrderThenStops() {
         let p = list(["a", "b", "c"])

@@ -243,6 +243,8 @@ struct PlaylistSidebar: View {
                     guard let c = model.host as? MainWindowController, let s = c.session else { continue }
                     if !PiPController.shared.isOpen, s.player.isPlaying, s.player.presentationSize.width > 1, PiPController.shared.owner == nil, !watchedOnce {
                         watchedOnce = true; PiPController.shared.toggle(for: c)
+                        // "pipsteps" (0.23.6): the floating window's buttons for other videos, clicked through the window itself.
+                        if tokens.contains("pipsteps") { await PiPStepsCheck.run(shots: env["MACPLAYER_PIP_SHOTS"]) }
                     }
                     let name = s.localFileURL?.lastPathComponent ?? "-"
                     FileHandle.standardError.write(Data((String(format: "PIPWATCH %@ t=%.1f playing=%@ size=%.0fx%.0f | %@", name, s.player.currentTime.seconds, s.player.isPlaying ? "yes" : "no",
@@ -985,3 +987,61 @@ private struct CellMoves: ViewModifier {
 
 /// For the "pipwatch" development aid: picture in picture is opened once, by the aid itself.
 @MainActor enum PiPWatchFlag { static var done = false }
+
+/// The "pipsteps" development aid (0.23.6): with picture in picture open on a list's first video, looks at the buttons, clicks
+/// ⏭ then ⏮ through the floating window (one press as the mouse does, the window not key), and takes pictures wide and narrow.
+@MainActor enum PiPStepsCheck {
+    static func log(_ t: String) { FileHandle.standardError.write(Data(("PIPSTEPS " + t + "\n").utf8)) }
+
+    static func state(_ v: PiPView) -> String {
+        let c = v.controls
+        func b(_ x: PiPButton, _ n: String) -> String { x.isHidden ? "\(n):hidden" : "\(n):\(x.isEnabled ? "on" : "dim")@\(Int(x.frame.minX))" }
+        return [b(c.previousVideo, "prev"), b(c.rewind, "-10"), b(c.play, "play"), b(c.forward, "+10"), b(c.nextVideo, "next")].joined(separator: " ")
+    }
+
+    static func click(_ name: String) async {
+        guard let p = PiPController.shared.panel, let v = p.contentView as? PiPView else { return }
+        let b = name == "next" ? v.controls.nextVideo : v.controls.previousVideo
+        p.resignKey()
+        let at = b.convert(NSPoint(x: b.bounds.midX, y: b.bounds.midY), to: nil)
+        func ev(_ t: NSEvent.EventType) -> NSEvent? {
+            NSEvent.mouseEvent(with: t, location: at, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: p.windowNumber,
+                               context: nil, eventNumber: 0, clickCount: 1, pressure: t == .leftMouseDown ? 1 : 0)
+        }
+        if let down = ev(.leftMouseDown), let up = ev(.leftMouseUp) { NSApp.postEvent(up, atStart: false); p.sendEvent(down) }
+        try? await Task.sleep(nanoseconds: 2_000_000_000)
+    }
+
+    static func shot(_ dir: String?, _ name: String) {
+        guard let dir, let p = PiPController.shared.panel, let v = p.contentView as? PiPView else { return }
+        v.showControls(true)
+        let t = Process(); t.executableURL = URL(fileURLWithPath: "/usr/sbin/screencapture")
+        t.arguments = ["-x", "-o", "-l", String(p.windowNumber), dir + "/" + name + ".png"]
+        try? t.run(); t.waitUntilExit()
+    }
+
+    static func current() -> String {
+        (PiPController.shared.owner?.session?.localFileURL?.lastPathComponent ?? "-") + " | " + PiPController.shared.debugState
+    }
+
+    static func run(shots: String?) async {
+        try? await Task.sleep(nanoseconds: 1_000_000_000)
+        guard let v = PiPController.shared.panel?.contentView as? PiPView else { log("no floating window"); return }
+        v.showControls(true); v.controls.layoutSubtreeIfNeeded()
+        log("first video, wide: \(state(v))")
+        try? await Task.sleep(nanoseconds: 400_000_000)
+        shot(shots, "steps-wide")
+        await click("next")
+        log("after ⏭: \(current())")
+        if let v2 = PiPController.shared.panel?.contentView as? PiPView { v2.showControls(true); v2.controls.layoutSubtreeIfNeeded(); log("second video: \(state(v2))") }
+        await click("prev")
+        log("after ⏮: \(current())")
+        if let p = PiPController.shared.panel {
+            p.setFrame(NSRect(x: p.frame.minX, y: p.frame.minY, width: 300, height: 300 * p.frame.height / p.frame.width), display: true)
+            try? await Task.sleep(nanoseconds: 500_000_000)
+            if let v3 = p.contentView as? PiPView { v3.showControls(true); v3.controls.layoutSubtreeIfNeeded(); log("narrow 300: \(state(v3))") }
+            try? await Task.sleep(nanoseconds: 400_000_000)
+            shot(shots, "steps-narrow")
+        }
+    }
+}

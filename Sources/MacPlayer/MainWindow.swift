@@ -766,6 +766,22 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, Playlist
         if playlists.host === self { playlists.host = nil }
     }
 
+    /// The window plays a playlist's video (so Next/Previous Video mean something for it).
+    var playsFromPlaylist: Bool { fromPlaylist && route == .playlist && session != nil }
+
+    /// For the floating window's buttons (0.23.6): whether this window's list has a video before / after the one playing.
+    func pipVideoSteps() -> (shown: Bool, previous: Bool, next: Bool) {
+        guard playsFromPlaylist else { return (false, false, false) }
+        return (true, playlists.canStep(forward: false), playlists.canStep(forward: true))
+    }
+
+    /// Next/Previous Video for this window's list, whichever window or app is in front.
+    func stepVideo(forward: Bool) {
+        guard playsFromPlaylist else { return }
+        playlists.host = self
+        if forward { playlists.advance(auto: false) } else { playlists.previous() }
+    }
+
     func windowDidMiniaturize(_ notification: Notification) { PiPController.shared.windowMiniaturized(self) }
 
     func windowDidBecomeKey(_ notification: Notification) {

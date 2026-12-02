@@ -69,8 +69,15 @@ final class PiPController: NSObject, NSWindowDelegate {
         bag.removeAll()
         session = s
         p.title = owner?.window?.title ?? "MacPlayer"
-        p.contentView = PiPView(player: s.player, duration: { [weak s] in s?.duration ?? .zero }, back: { [weak self] in self?.returnToWindow() },
-                                close: { [weak self] in self?.close(pause: true) })
+        let view = PiPView(player: s.player, duration: { [weak s] in s?.duration ?? .zero }, back: { [weak self] in self?.returnToWindow() },
+                           close: { [weak self] in self?.close(pause: true) })
+        // Previous / next video of the window's playlist (0.23.6).
+        let c = owner
+        view.controls.videoSteps = { [weak c] in c?.pipVideoSteps() ?? (false, false, false) }
+        view.controls.previousVideo.onClick = { [weak c] in c?.stepVideo(forward: false) }
+        view.controls.nextVideo.onClick = { [weak c] in c?.stepVideo(forward: true) }
+        view.controls.refreshSteps()
+        p.contentView = view
         // The picture's shape is known only once the player has read it (a link, a new file).
         s.player.$presentationSize.receive(on: DispatchQueue.main).sink { [weak self] size in
             guard let self, size.width > 1, size.height > 1, abs(size.width / size.height - self.aspect) > 0.01 else { return }
@@ -320,6 +327,7 @@ final class PiPView: NSView {
     /// For the debug steps: the buttons shown as if the mouse were on the picture.
     var controlsShown: Bool { controls.alphaValue > 0.5 }
     func showControls(_ on: Bool) {
+        if on { controls.refreshSteps() }
         NSAnimationContext.runAnimationGroup { $0.duration = 0.15; controls.animator().alphaValue = on ? 1 : 0 }
     }
 
@@ -360,11 +368,25 @@ final class PiPControlsView: NSView {
     let rewind = PiPButton(symbol: "gobackward.10", size: 15, label: L("Back 10 seconds"))
     let play = PiPButton(symbol: "pause.fill", size: 20, label: L("Pause"))
     let forward = PiPButton(symbol: "goforward.10", size: 15, label: L("Forward 10 seconds"))
+    let previousVideo = PiPButton(symbol: "backward.end.fill", size: 13, label: L("Previous Video"))
+    let nextVideo = PiPButton(symbol: "forward.end.fill", size: 13, label: L("Next Video"))
+    /// Whether the window plays a list, and whether it has a video before / after this one (asked when the buttons show).
+    var videoSteps: () -> (shown: Bool, previous: Bool, next: Bool) = { (false, false, false) }
+    private var steps: (shown: Bool, previous: Bool, next: Bool) = (false, false, false)
+    private var isLive = false
     private let shade = CAGradientLayer()
     private let player: PlayerController
     private var bag = Set<AnyCancellable>()
 
-    var buttons: [PiPButton] { [close, back, rewind, play, forward] }
+    var buttons: [PiPButton] { [close, back, previousVideo, rewind, play, forward, nextVideo] }
+
+    /// Asks again which videos are before and after (a list may change while the window floats).
+    func refreshSteps() {
+        steps = videoSteps()
+        previousVideo.isEnabled = steps.previous
+        nextVideo.isEnabled = steps.next
+        needsLayout = true
+    }
 
     /// The bar to move along the video (0.23.3), with the time played and the whole length above it.
     let scrubber: PiPScrubber
@@ -404,7 +426,7 @@ final class PiPControlsView: NSView {
         }.store(in: &bag)
         // A live stream cannot be moved along.
         player.$isLive.receive(on: DispatchQueue.main).sink { [weak self] live in
-            self?.rewind.isHidden = live; self?.forward.isHidden = live
+            self?.isLive = live; self?.needsLayout = true
             self?.scrubber.isHidden = live; self?.elapsed.isHidden = live; self?.total.isHidden = live
         }.store(in: &bag)
     }
@@ -418,14 +440,23 @@ final class PiPControlsView: NSView {
         CATransaction.begin(); CATransaction.setDisableActions(true)
         shade.frame = bounds
         CATransaction.commit()
-        let small = 26.0, big = 44.0, side = 34.0, pad = 8.0
+        let small = 26.0, pad = 8.0
+        // Top corners: leaving (close on the left, back to the window on the right), apart from the playing controls.
         close.frame = NSRect(x: pad, y: pad, width: small, height: small)
         back.frame = NSRect(x: bounds.width - pad - small, y: pad, width: small, height: small)
-        // The play button in the middle, 10 s back and on at its sides (closer together in a small window).
-        let gap = min(28.0, max(10.0, bounds.width * 0.05))
-        play.frame = NSRect(x: bounds.midX - big / 2, y: bounds.midY - big / 2, width: big, height: big)
-        rewind.frame = NSRect(x: play.frame.minX - gap - side, y: bounds.midY - side / 2, width: side, height: side)
-        forward.frame = NSRect(x: play.frame.maxX + gap, y: bounds.midY - side / 2, width: side, height: side)
+        // The middle row, symmetric around play, the most used biggest: ⏮ (other video) · ↺10 · ▶︎ · ↻10 · ⏭ (other video).
+        // 10 s steps need room: under 380 points they go (← → still do it); a live stream has neither; a single file has no ⏮ ⏭.
+        let skips = !isLive && bounds.width >= 380
+        rewind.isHidden = !skips; forward.isHidden = !skips
+        previousVideo.isHidden = !steps.shown; nextVideo.isHidden = !steps.shown
+        let row: [(PiPButton, CGFloat)] = [(previousVideo, 30), (rewind, 34), (play, 44), (forward, 34), (nextVideo, 30)].filter { !$0.0.isHidden }
+        let gap = min(20.0, max(8.0, bounds.width * 0.035))
+        let width = row.reduce(0) { $0 + $1.1 } + gap * CGFloat(max(0, row.count - 1))
+        var x = bounds.midX - width / 2
+        for (b, size) in row {
+            b.frame = NSRect(x: x, y: bounds.midY - size / 2, width: size, height: size)
+            x += size + gap
+        }
         // Along the bottom: the bar (its clickable height is taller than the line drawn), the times just above it.
         let barHeight = 18.0
         scrubber.frame = NSRect(x: 10, y: bounds.height - barHeight - 4, width: max(0, bounds.width - 20), height: barHeight)
@@ -575,7 +606,11 @@ final class PiPButton: NSButton {
 
     /// Acts as the mouse goes down (0.23.3): nothing to wait for (a button's own tracking waits for the release, and a release that
     /// went elsewhere left a click without effect), and the press shows for a moment.
+    /// A button that cannot act now (no video before or after) is dimmed and takes no click.
+    override var isEnabled: Bool { didSet { alphaValue = isEnabled ? 1 : 0.35 } }
+
     override func mouseDown(with event: NSEvent) {
+        guard isEnabled else { return }
         layer?.backgroundColor = NSColor.white.withAlphaComponent(0.35).cgColor
         onClick?()
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) { [weak self] in
@@ -591,11 +626,12 @@ final class PiPButton: NSButton {
         trackingAreas.forEach(removeTrackingArea)
         addTrackingArea(NSTrackingArea(rect: bounds, options: [.mouseEnteredAndExited, .mouseMoved, .cursorUpdate, .activeAlways, .inVisibleRect], owner: self))
     }
-    override func mouseEntered(with event: NSEvent) { hovering = true; NSCursor.pointingHand.set() }
-    override func mouseMoved(with event: NSEvent) { NSCursor.pointingHand.set() }
-    override func cursorUpdate(with event: NSEvent) { NSCursor.pointingHand.set() }
+    private var cursor: NSCursor { isEnabled ? .pointingHand : .arrow }
+    override func mouseEntered(with event: NSEvent) { hovering = isEnabled; cursor.set() }
+    override func mouseMoved(with event: NSEvent) { cursor.set() }
+    override func cursorUpdate(with event: NSEvent) { cursor.set() }
     override func mouseExited(with event: NSEvent) { hovering = false; NSCursor.arrow.set() }
-    override func resetCursorRects() { addCursorRect(bounds, cursor: .pointingHand) }
+    override func resetCursorRects() { addCursorRect(bounds, cursor: cursor) }
 
     private(set) var hovering = false {
         didSet { layer?.backgroundColor = NSColor.black.withAlphaComponent(hovering ? 0.7 : 0.45).cgColor }

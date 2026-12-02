@@ -129,6 +129,51 @@ public final class PlaylistCursor {
         return .stop(.noPlayableItems)
     }
 
+    // MARK: Looking ahead (0.23.6)
+
+    /// Whether Next would play something, without moving: the floating window's buttons are dimmed when it would not.
+    /// The same choices as `next(userInitiated: true, …)`.
+    public func hasNext(isPlayable: (PlaylistItem) -> Bool) -> Bool {
+        if items.isEmpty { return false }
+        if playMode == .shuffle {
+            if bag.contains(where: { lookup[$0].map(isPlayable) == true }) { return true }
+            return repeatMode == .all && items.contains(where: isPlayable)
+        }
+        let n = items.count
+        let base: Int
+        if let g = ghostNextIndex { base = g }
+        else if let c = current, let i = items.firstIndex(where: { $0.id == c }) { base = i + 1 }
+        else { base = 0 }
+        for step in 0..<n {
+            var idx = base + step
+            if idx >= n {
+                guard repeatMode == .all || current == nil else { return false }
+                idx -= n
+                if idx >= n { return false }
+            }
+            if isPlayable(items[idx]) { return true }
+        }
+        return false
+    }
+
+    /// Whether Previous would play something, without moving (the same choices as `previous`).
+    public func hasPrevious(isPlayable: (PlaylistItem) -> Bool) -> Bool {
+        if items.isEmpty { return false }
+        if playMode == .shuffle { return history.contains { lookup[$0].map(isPlayable) == true } }
+        let n = items.count
+        let start: Int
+        if let g = ghostNextIndex { start = g } else if let c = current, let i = items.firstIndex(where: { $0.id == c }) { start = i } else { start = n }
+        for step in 1...n {
+            var idx = start - step
+            if idx < 0 {
+                guard repeatMode == .all else { return false }
+                idx += n
+            }
+            if isPlayable(items[idx]) { return true }
+        }
+        return false
+    }
+
     // MARK: List changes while playing
 
     /// Add, remove, reorder or re-sort. Playback of the current item is not interrupted.

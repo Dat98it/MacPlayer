@@ -1404,3 +1404,16 @@ Ghi nhận thêm: chữ luôn được vẽ trên mọi ảnh/lớp (thứ tự 
 
 **Chưa kiểm chứng:** danh sách phát dài với link mạng; bấm Video kế tiếp/trước bằng phím thật (cùng đường đổi video trong cửa sổ).
 
+
+## Bản 0.23.6 — Nút video trước/sau trong cửa sổ hình trong hình (02/12/2026)
+
+**Yêu cầu:** thêm nút chuyển video kế tiếp/trước vào cửa sổ hình trong hình, bố trí UI hợp lý, khoa học.
+
+**Bố cục:** ba tầng theo việc người xem làm: **trên** là rời đi (đóng ở trái, về lại cửa sổ ở phải); **giữa** là điều khiển phát, một hàng đối xứng quanh nút phát và nút hay dùng thì to hơn: `⏮ video trước (30) · ↺10 (34) · ▶︎ (44) · ↻10 (34) · video sau ⏭ (30)`, khoảng cách theo bề rộng; **dưới** là thời gian và thanh tua. Cửa sổ hẹp dưới 380 điểm bỏ ±10 giây (phím ← → vẫn dùng được) còn `⏮ ▶︎ ⏭`; phát trực tiếp không có ±10; video mở lẻ (không thuộc danh sách phát) không có ⏮ ⏭. Đầu/cuối danh sách (tính cả chế độ lặp, trộn bài và mục không phát được) thì nút tương ứng mờ đi, không bấm được, con trỏ không thành bàn tay.
+
+**Làm thế nào:** hai nút dùng đúng lệnh Video kế tiếp/trước của danh sách phát, nhắm vào cửa sổ gốc của video kể cả khi đang ở ứng dụng khác; cửa sổ nổi đi theo video mới (bản 0.23.5). Core thêm `hasNext/hasPrevious` chỉ nhìn trước, không đổi vị trí phát.
+
+**Kiểm thử:** Core: so "nhìn trước" với bấm thật trên 80 tình huống (tuần tự/trộn, lặp/không, vị trí, mục không phát được) — khớp hết, không làm xê dịch vị trí. Trên cửa sổ thật (bản debug, `--sandbox`, danh sách 2 video 20 s + 1 bài nhạc, phát bằng đường phát thật, bấm qua chính cửa sổ nổi): video đầu — ⏮ mờ, ⏭ sáng; bấm ⏭ → video 2 (cửa sổ nổi giữ, đổi khung 4:3), ⏮ sáng; bấm ⏮ → về video 1; cỡ 300 điểm → `⏮ ▶︎ ⏭`. Ảnh chụp cỡ rộng và hẹp: hàng nút cân giữa, đúng thứ tự. Toàn bộ test qua.
+
+**Chưa kiểm chứng:** chuột thật của người dùng; danh sách phát chế độ trộn bài trên cửa sổ thật (chỉ thử ở Core).
+

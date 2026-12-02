@@ -524,6 +524,19 @@ final class PlaylistModel: ObservableObject {
         handle(r, pid)
     }
 
+    /// Whether Next/Previous Video would play something now (0.23.6: the floating window dims its buttons otherwise). The same
+    /// conditions as `advance(auto: false)` and `previous()`, without moving anything.
+    func canStep(forward: Bool) -> Bool {
+        let ok: (PlaylistItem) -> Bool = { $0.availability.isPlayable }
+        if forward {
+            guard let pid = playingPlaylistID ?? selectedID, let p = playlists.first(where: { $0.id == pid }) else { return false }
+            let c = (cursor != nil && cursorPlaylistID == pid) ? cursor! : PlaylistCursor(playlist: p)
+            return c.hasNext(isPlayable: ok)
+        }
+        guard let pid = playingPlaylistID, let c = cursor, cursorPlaylistID == pid else { return false }
+        return c.hasPrevious(isPlayable: ok)
+    }
+
     func previous() {
         guard let pid = playingPlaylistID, cursor != nil, cursorPlaylistID == pid else { return }
         if let r = cursor?.previous(isPlayable: { $0.availability.isPlayable }) { handle(r, pid) }

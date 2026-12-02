@@ -224,6 +224,14 @@ save, an Advanced disclosure; buttons pinned at the bottom. Export sizes limit t
 `screencapture -l <n>` (a sheet does not draw into `cacheDisplay`).
 **0.14.1** The library's Text tab shows one group at a time (`TextLibrarySection`: Styles / Presets / Shapes / Stickers, own tab buttons that
 share the panel's width — a `.segmented` Picker asked for more width than the panel and pushed the column out; `MACPLAYER_TEXT_SECTION` for snapshots).
+**0.23.6** PiP previous/next video. Core `PlaylistCursor.hasNext/hasPrevious(isPlayable:)` mirror `next(userInitiated: true)` /
+`previous` without moving (test compares them with real steps over 80 mode/repeat/position/unplayable cases). App `PlaylistModel.canStep(forward:)`
+(same guards as `advance`/`previous`), `MainWindowController.playsFromPlaylist`, `pipVideoSteps()`, `stepVideo(forward:)` (sets itself as the
+list's host first, so the owner window steps even from another app). `PiPControlsView` row ⏮ 30 · ↺10 34 · ▶︎ 44 · ↻10 34 · ⏭ 30 centred, gap
+3.5 % of the width (8–20); ±10 hidden under 380 pt or live; ⏮⏭ only for a playlist window; `refreshSteps()` on show and on hover; a disabled
+`PiPButton` is at 35 % and keeps the arrow. Dev aid token `pipsteps` (with `pipwatch`, `MACPLAYER_PIP_SHOTS=<dir>`): logs `PIPSTEPS` states,
+clicks ⏭ then ⏮ through the panel, pictures wide and at 300 pt.
+
 **0.23.5** PiP follows the next video: `MainWindowController.setSession` calls `PiPController.beginHandOver(from:)` before
 `finish(old)` (so `sessionClosing` keeps the panel, black content) and `finishHandOver(to:)` after (`defer`): polls every 0.1 s until the
 new player reports a picture size → `show(s)` (new `PiPView`, same panel/corner, aspect follows); a song (`isSoundOnly`), photo, project
