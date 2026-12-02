@@ -1037,9 +1037,9 @@ private struct CellMoves: ViewModifier {
         await click("prev")
         log("after ⏮: \(current())")
         if let p = PiPController.shared.panel {
-            p.setFrame(NSRect(x: p.frame.minX, y: p.frame.minY, width: 300, height: 300 * p.frame.height / p.frame.width), display: true)
+            let nw = Double(ProcessInfo.processInfo.environment["MACPLAYER_PIP_NARROW"] ?? "") ?? 300; p.setFrame(NSRect(x: p.frame.minX, y: p.frame.minY, width: nw, height: nw * p.frame.height / p.frame.width), display: true)
             try? await Task.sleep(nanoseconds: 500_000_000)
-            if let v3 = p.contentView as? PiPView { v3.showControls(true); v3.controls.layoutSubtreeIfNeeded(); log("narrow 300: \(state(v3))") }
+            if let v3 = p.contentView as? PiPView { v3.showControls(true); v3.controls.layoutSubtreeIfNeeded(); log("narrow \(Int(p.frame.width)): \(state(v3))") }
             try? await Task.sleep(nanoseconds: 400_000_000)
             shot(shots, "steps-narrow")
         }

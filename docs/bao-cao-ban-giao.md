@@ -1417,3 +1417,14 @@ Ghi nhận thêm: chữ luôn được vẽ trên mọi ảnh/lớp (thứ tự 
 
 **Chưa kiểm chứng:** chuột thật của người dùng; danh sách phát chế độ trộn bài trên cửa sổ thật (chỉ thử ở Core).
 
+
+## Bản 0.23.7 — Đủ 5 nút ở cỡ thường của cửa sổ hình trong hình (02/12/2026)
+
+**Người bảo trì báo:** không thấy nút chuyển video (kèm ảnh, đã đóng app và mở lại từ danh sách phát).
+
+**Kiểm tra:** app đang chạy đúng 0.23.6; đọc cây trợ năng của cửa sổ nổi thấy đủ "Video trước", "Video kế tiếp", đều bật. Ảnh người bảo trì gửi có ⏮ và ⏭ hai bên nút tạm dừng — chính là hai nút đổi video. **Vấn đề là bố cục:** cửa sổ của người bảo trì rộng khoảng 373 điểm, dưới ngưỡng 380, nên hai nút ±10 giây bị ẩn; hàng giữa còn `⏮ ⏸ ⏭` đúng chỗ của `↺10 ⏸ ↻10` trước đó, nhìn như nút tua đổi hình chứ không phải nút mới.
+
+**Sửa:** đủ 5 nút `⏮ ↺10 ⏸ ↻10 ⏭` từ 300 điểm trở lên; chỉ dưới 300 điểm mới gọn còn `⏮ ⏸ ⏭`.
+
+**Kiểm thử trên cửa sổ thật** (bản debug, `--sandbox`, danh sách thử): 373 điểm và 300 điểm — đủ 5 nút, cân giữa; 260 điểm — `⏮ ⏸ ⏭`; bấm ⏭/⏮ qua cửa sổ nổi vẫn chuyển đúng video. Ảnh chụp ở 373 và 300. Toàn bộ test qua.
+

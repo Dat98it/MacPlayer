@@ -445,8 +445,9 @@ final class PiPControlsView: NSView {
         close.frame = NSRect(x: pad, y: pad, width: small, height: small)
         back.frame = NSRect(x: bounds.width - pad - small, y: pad, width: small, height: small)
         // The middle row, symmetric around play, the most used biggest: ⏮ (other video) · ↺10 · ▶︎ · ↻10 · ⏭ (other video).
-        // 10 s steps need room: under 380 points they go (← → still do it); a live stream has neither; a single file has no ⏮ ⏭.
-        let skips = !isLive && bounds.width >= 380
+        // All five fit from 300 points (0.23.7: at 380 a usual 373-point window lost ±10 and its ⏮ ⏭ looked like the old 10 s
+        // buttons). Only a really small window keeps ⏮ ▶︎ ⏭ (← → still step 10 s); a live stream has no ±10; a single file no ⏮ ⏭.
+        let skips = !isLive && bounds.width >= 300
         rewind.isHidden = !skips; forward.isHidden = !skips
         previousVideo.isHidden = !steps.shown; nextVideo.isHidden = !steps.shown
         let row: [(PiPButton, CGFloat)] = [(previousVideo, 30), (rewind, 34), (play, 44), (forward, 34), (nextVideo, 30)].filter { !$0.0.isHidden }
