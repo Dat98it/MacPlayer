@@ -194,6 +194,7 @@ struct PlaylistSidebar: View {
     /// Development aid, for looking at the tree and the choosing of files: MACPLAYER_DEV_TREE=<folder> makes a playlist of everything under
     /// the folder (subfolders too) and shows it as a tree; MACPLAYER_DEV_SIDEBAR may add "select" (chooses the first files) and
     /// "rename" (opens the sheet for them a moment later). Nothing is renamed: the sheet only previews.
+    private var watchedOnce: Bool { get { PiPWatchFlag.done } nonmutating set { PiPWatchFlag.done = newValue } }
     private func devTree() {
         let env = ProcessInfo.processInfo.environment
         guard let dir = env["MACPLAYER_DEV_TREE"], model.selected?.name != "Demo" else { return }
@@ -229,6 +230,27 @@ struct PlaylistSidebar: View {
         if tokens.contains("select") { chosen.value = Set(first.map(\.id)) }
         // "play": the second file is open, as if it had been double-clicked (to look at the borders of an open and a chosen file together).
         if tokens.contains("play"), first.count > 1 { model.markPlayingForDev(first[1].id, in: id) }
+        // "pipwatch" (0.23.5): plays the list from its first file through the real playing path, floats it (picture in picture) and
+        // writes every half second which file plays and what the floating window does, while the list goes on by itself.
+        if tokens.contains("pipwatch") {
+            Task { @MainActor in
+                try? await Task.sleep(nanoseconds: 1_000_000_000)
+                // A background test run's window is never the key one, which is where a list plays: use the first window.
+                if model.host == nil, let c = (NSApp.delegate as? AppDelegate)?.controllers.first { model.host = c }
+                model.playSelected(id)
+                for _ in 0..<80 {
+                    try? await Task.sleep(nanoseconds: 500_000_000)
+                    guard let c = model.host as? MainWindowController, let s = c.session else { continue }
+                    if !PiPController.shared.isOpen, s.player.isPlaying, s.player.presentationSize.width > 1, PiPController.shared.owner == nil, !watchedOnce {
+                        watchedOnce = true; PiPController.shared.toggle(for: c)
+                    }
+                    let name = s.localFileURL?.lastPathComponent ?? "-"
+                    FileHandle.standardError.write(Data((String(format: "PIPWATCH %@ t=%.1f playing=%@ size=%.0fx%.0f | %@", name, s.player.currentTime.seconds, s.player.isPlaying ? "yes" : "no",
+                                 s.player.presentationSize.width, s.player.presentationSize.height, PiPController.shared.debugState) + "\n").utf8))
+                }
+                NSApp.terminate(nil)
+            }
+        }
         if tokens.contains("rename") { DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { (NSApp.delegate as? AppDelegate)?.renameFiles(at: first.map(\.path)) } }
     }
 
@@ -960,3 +982,6 @@ private struct CellMoves: ViewModifier {
         }
     }
 }
+
+/// For the "pipwatch" development aid: picture in picture is opened once, by the aid itself.
+@MainActor enum PiPWatchFlag { static var done = false }

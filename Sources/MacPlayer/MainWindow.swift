@@ -482,6 +482,9 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, Playlist
 
     func setSession(_ s: EditorSession, fromPlaylist fp: Bool, solo: Bool = false) {
         slideTimer?.invalidate(); slideTimer = nil
+        // A floating picture of this window goes on with the next video (0.23.5).
+        if session != nil { PiPController.shared.beginHandOver(from: self) }
+        defer { PiPController.shared.finishHandOver(to: self) }
         if let old = session { finish(old) }
         session = s
         fromPlaylist = fp

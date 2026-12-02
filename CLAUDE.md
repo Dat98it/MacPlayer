@@ -224,6 +224,14 @@ save, an Advanced disclosure; buttons pinned at the bottom. Export sizes limit t
 `screencapture -l <n>` (a sheet does not draw into `cacheDisplay`).
 **0.14.1** The library's Text tab shows one group at a time (`TextLibrarySection`: Styles / Presets / Shapes / Stickers, own tab buttons that
 share the panel's width — a `.segmented` Picker asked for more width than the panel and pushed the column out; `MACPLAYER_TEXT_SECTION` for snapshots).
+**0.23.5** PiP follows the next video: `MainWindowController.setSession` calls `PiPController.beginHandOver(from:)` before
+`finish(old)` (so `sessionClosing` keeps the panel, black content) and `finishHandOver(to:)` after (`defer`): polls every 0.1 s until the
+new player reports a picture size → `show(s)` (new `PiPView`, same panel/corner, aspect follows); a song (`isSoundOnly`), photo, project
+or nothing within 10 s → close. `info`-based `isSoundOnly` is false until the file is probed, hence waiting for `presentationSize`.
+Dev aid `MACPLAYER_DEV_TREE=<dir> MACPLAYER_DEV_SIDEBAR=list,pipwatch` (+`MACPLAYER_START_ROUTE=playlist`, fresh `--sandbox`): plays the
+list through the real path (attaches the first window as host: a background run's window is never key), floats it once, logs `PIPWATCH`
+lines to stderr. Reproduced on 0.23.4: closed at the 2nd video while playing.
+
 **0.23.4** PiP drag: `PiPView.mouseDown` → `window.performDrag(with:)` (the window server moves it). The old `nextEvent` loop moved the
 window from the main thread, which also updates times/bar/editor ~30×/s: the window trailed the mouse in jerks (maintainer report).
 `PiPController.windowDidMove` (ignoring its own `placing` setFrames) polls every 50 ms until no mouse button is down, then

@@ -1393,3 +1393,14 @@ Ghi nhận thêm: chữ luôn được vẽ trên mọi ảnh/lớp (thứ tự 
 
 **Chưa kiểm chứng:** độ mượt khi kéo bằng chuột thật (việc kéo do macOS làm, không giả lập được bằng sự kiện tạo từ code).
 
+
+## Bản 0.23.5 — Hình trong hình đi theo video kế tiếp (02/12/2026)
+
+**Người bảo trì báo:** hết một video, chuyển sang video khác thì cửa sổ hình trong hình biến mất dù video vẫn phát.
+
+**Nguyên nhân:** danh sách phát mở video kế tiếp trong cùng cửa sổ và đóng phiên phát cũ; 0.23.0 gắn "đóng phiên thì đóng cửa sổ nổi" vào đúng chỗ đó. **Sửa:** khi cửa sổ đang có cửa sổ nổi đổi sang video khác, cửa sổ nổi được giữ (cùng góc, cỡ), chờ video mới có hình rồi hiện nó, khung tự theo hình mới; mục kế tiếp là nhạc, ảnh, hoặc 10 giây không có hình thì đóng.
+
+**Kiểm thử trên cửa sổ thật** (bản debug, `--sandbox` mới, danh sách gồm video 16:9 5 s, video 4:3 5 s, nhạc 4 s, phát bằng đường phát thật của danh sách, tự sang mục kế): bản 0.23.4 — sang video thứ hai thì cửa sổ nổi **đóng** dù đang phát (tái hiện đúng lỗi); bản sửa — video 1 cửa sổ nổi 622×350, sang video 2 **vẫn mở**, đổi thành 622×467 (4:3), cùng góc; tới bài nhạc thì đóng. Toàn bộ test qua.
+
+**Chưa kiểm chứng:** danh sách phát dài với link mạng; bấm Video kế tiếp/trước bằng phím thật (cùng đường đổi video trong cửa sổ).
+

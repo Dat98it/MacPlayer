@@ -57,13 +57,20 @@ final class PiPController: NSObject, NSWindowDelegate {
         let p = PiPPanel()
         p.title = c.window?.title ?? "MacPlayer"
         p.delegate = self
-        let view = PiPView(player: s.player, duration: { [weak s] in s?.duration ?? .zero }, back: { [weak self] in self?.returnToWindow() },
-                           close: { [weak self] in self?.close(pause: true) })
-        p.contentView = view
         panel = p
+        show(s)
         place(using: prefs.pipPlacement(for: placementKey), screen: c.window?.screen)
         p.orderFrontRegardless()
+    }
 
+    /// The floating window shows this session's player, and follows the shape of its picture.
+    private func show(_ s: EditorSession) {
+        guard let p = panel else { return }
+        bag.removeAll()
+        session = s
+        p.title = owner?.window?.title ?? "MacPlayer"
+        p.contentView = PiPView(player: s.player, duration: { [weak s] in s?.duration ?? .zero }, back: { [weak self] in self?.returnToWindow() },
+                                close: { [weak self] in self?.close(pause: true) })
         // The picture's shape is known only once the player has read it (a link, a new file).
         s.player.$presentationSize.receive(on: DispatchQueue.main).sink { [weak self] size in
             guard let self, size.width > 1, size.height > 1, abs(size.width / size.height - self.aspect) > 0.01 else { return }
@@ -72,11 +79,48 @@ final class PiPController: NSObject, NSWindowDelegate {
         }.store(in: &bag)
     }
 
+    // MARK: The next video in the same window
+
+    /// The window that is changing to another video while its picture floats (0.23.5): its old session closing must not close
+    /// the floating window.
+    private weak var handingOver: MainWindowController?
+    private var handOverWait: Timer?
+
+    /// Called before a window replaces its video (a playlist going on to the next one at the end, Next/Previous Video).
+    func beginHandOver(from c: MainWindowController) {
+        guard panel != nil, owner === c else { return }
+        handingOver = c
+    }
+
+    /// The window has its new video: the floating window stays where it is and shows it as soon as it has a picture. A song or a
+    /// photo has none to float (and nothing within 10 s): then it closes.
+    func finishHandOver(to c: MainWindowController) {
+        guard handingOver === c else { return }
+        handingOver = nil
+        handOverWait?.invalidate()
+        guard let s = c.session, !s.isPhoto, !s.isProject else { close(pause: false); return }
+        let started = Date()
+        handOverWait = Timer.scheduledTimer(withTimeInterval: 0.1, repeats: true) { [weak self, weak s] t in
+            MainActor.assumeIsolated {
+                guard let self, let s, self.panel != nil, self.owner === c, c.session === s else { t.invalidate(); return }
+                let size = s.player.presentationSize
+                if s.isSoundOnly || Date().timeIntervalSince(started) > 10 {
+                    t.invalidate(); self.handOverWait = nil; self.close(pause: false)
+                } else if size.width > 1, size.height > 1 {
+                    t.invalidate(); self.handOverWait = nil
+                    self.placementKey = PiPLayout.key(linkHost: s.remote?.link.host)
+                    self.show(s)
+                }
+            }
+        }
+    }
+
     /// The × button pauses as it closes (nothing keeps playing out of sight); the other ways leave the video as it was.
     func close(pause: Bool) {
         if pause { session?.player.pause() }
         bag.removeAll()
         settleCheck?.invalidate(); settleCheck = nil
+        handOverWait?.invalidate(); handOverWait = nil; handingOver = nil
         if let p = panel { p.delegate = nil; p.orderOut(nil); p.contentView = nil }
         panel = nil; owner = nil; session = nil; openedAutomatically = false
     }
@@ -111,7 +155,18 @@ final class PiPController: NSObject, NSWindowDelegate {
     func windowMiniaturized(_ c: MainWindowController) { openIfPlaying(c) }
 
     /// The video's own session closes (another file, Home, its window closing): its floating window goes with it.
-    func sessionClosing(_ s: EditorSession) { if session === s { close(pause: false) } }
+    func sessionClosing(_ s: EditorSession) {
+        guard session === s else { return }
+        if let h = handingOver, h === owner {
+            // Another video takes its place in the same window: keep the floating window; show black until it is ready.
+            bag.removeAll(); session = nil
+            panel?.contentView = NSView()
+            panel?.contentView?.wantsLayer = true
+            panel?.contentView?.layer?.backgroundColor = NSColor.black.cgColor
+            return
+        }
+        close(pause: false)
+    }
 
     private func openIfPlaying(_ c: MainWindowController) {
         guard let s = c.session,
