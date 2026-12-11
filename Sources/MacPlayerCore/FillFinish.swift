@@ -1,20 +1,34 @@
 import Foundation
 
-/// What is done to a filled area after the network has filled it (0.24.1), so that nobody can tell anything was there:
+/// What is done to a filled area after the network has filled it (0.25.0; 0.25.1), so that nobody can tell anything was there:
 ///
-/// 1. Colour at the seam. The network sees the photo made smaller and gives back a slightly different shade; just outside the
-///    hole the difference between the photo and the fill is measured and spread over the hole, so the fill meets the photo without
-///    a line or a halo.
-/// 2. Detail. The network works at 800 pixels; a large area enlarged back is smooth where the photo has grain, threads, needles,
-///    noise. For every pixel of the hole the place of the photo whose coarse look matches the fill there best is found
-///    (PatchMatch, Barnes et al.), and that place's fine detail (what a slight blur takes away) is added. The detail is real detail
-///    of this photo, at its own size.
-/// 3. The edge. Only the hole changes, with a ramp a pixel or two wide; nothing marked to keep changes at all.
+/// 1. Grain. The network works at 800 pixels; a large area enlarged back is smoother than the photo's own noise. For every pixel
+///    of the hole the place of the photo whose coarse look and amount of fine detail match the fill there best is found
+///    (PatchMatch, Barnes et al.), and that place's fine detail is added: capped per step (`grainCap`), no wider than
+///    `detailMaxRadius`, and no more of it than the photo has around the hole. Copied in full or from too wide a band it pasted
+///    leaf patterns into plain fills and swirls into blurred backgrounds.
+/// 2. The edge. Only the hole changes, with a ramp of about twice the enlargement (`rampWidth`); nothing marked to keep changes.
+///
+/// A colour match at the seam (the photo-minus-fill difference in a ring outside the hole, spread inwards) was tried and removed:
+/// where the ring touched a kept red sleeve it tinted a whole fill teal.
 ///
 /// Pixels are three floats (0…255) a pixel, row 0 at the top. Deterministic (fixed seed).
 public enum FillFinish {
+    /// The largest step of copied detail (0…255 levels).
+    nonisolated(unsafe) public static var grainCap = Float(ProcessInfo.processInfo.environment["MACPLAYER_GRAIN_CAP"] ?? "") ?? 8
+    /// How much of the found detail is added (1 = all of it).
+    nonisolated(unsafe) public static var detailStrength = Double(ProcessInfo.processInfo.environment["MACPLAYER_DETAIL_STRENGTH"] ?? "") ?? 1.0
     /// How wide the detail band is, as a multiple of the enlargement.
     nonisolated(unsafe) public static var detailBand = Double(ProcessInfo.processInfo.environment["MACPLAYER_DETAIL_BAND"] ?? "") ?? 2.0
+
+    /// The widest the detail band gets, in pixels: grain is fine; wider, a large fill in a blurred background got swirls.
+    nonisolated(unsafe) public static var detailMaxRadius = Int(ProcessInfo.processInfo.environment["MACPLAYER_DETAIL_MAXR"] ?? "") ?? 2
+
+    /// How much a place's amount of fine detail counts in matching, against its coarse colour.
+    nonisolated(unsafe) public static var detailMatch = Float(ProcessInfo.processInfo.environment["MACPLAYER_DETAIL_MATCH"] ?? "") ?? 108
+
+    /// How wide the ramp at the hole's rim is, as a multiple of the enlargement (the network's edge is that much softer).
+    nonisolated(unsafe) public static var rampWidth = Double(ProcessInfo.processInfo.environment["MACPLAYER_RAMP"] ?? "") ?? 2.0
 
     public static func finish(fill: [Float], original: [Float], hole: [UInt8], keep: [UInt8]?, width w: Int, height h: Int,
                               upscale: Double, seed: UInt64 = 0x5EED) -> [Float] {
@@ -28,34 +42,13 @@ public enum FillFinish {
         let distOut = distance(hole.map { $0 != 0 }, w, h)    // outside: how far from the hole
 
         var out = fill
-        // 1. Colour: the difference just outside the hole (lightly smoothed, from photo pixels only), spread inwards.
-        let ring = Float(max(3, Int((upscale * 2).rounded())))
-        let lo = maskedBlur(original, known, w, h, radius: 2)
-        let lf = maskedBlur(fill, known, w, h, radius: 2)
-        var diff = [Float](repeating: 0, count: n * 3), wRing = [Float](repeating: 0, count: n)
-        for i in 0..<n where hole[i] == 0 && distOut[i] <= ring {
-            wRing[i] = 1
-            for c in 0..<3 { diff[i * 3 + c] = lo[i * 3 + c] - lf[i * 3 + c] }
-        }
-        if wRing.contains(where: { $0 > 0 }) {
-            let deepest = distIn.max() ?? 1
-            let spread = max(6, Int(deepest * 0.6))
-            var near = maskedBlur(diff, wRing, w, h, radius: spread, weightOut: true)
-            let far = maskedBlur(diff, wRing, w, h, radius: spread * 4, weightOut: true)
-            // Where the near reach finds nothing (the middle of a big hole), the wider one.
-            for i in 0..<n where hole[i] != 0 && near.weights[i] < 1e-3 {
-                for c in 0..<3 { near.values[i * 3 + c] = far.weights[i] > 1e-4 ? far.values[i * 3 + c] : 0 }
-            }
-            for i in 0..<n where hole[i] != 0 { for c in 0..<3 { out[i * 3 + c] += near.values[i * 3 + c] } }
-        }
+        // 1. Grain from the photo itself.
+        let r = max(1, min(detailMaxRadius, Int((upscale * detailBand).rounded())))
+        let strength = Float(min(1, max(0.45, (upscale - 0.6) / 1.4)) * detailStrength)
+        if strength > 0 { addDetail(&out, original: original, hole: hole, distOut: distOut, width: w, height: h, radius: r, strength: strength, seed: seed) }
 
-        // 2. Detail from the photo itself.
-        let r = max(1, Int((upscale * detailBand).rounded()))
-        let strength = Float(min(1, max(0.45, (upscale - 0.6) / 1.4)))
-        addDetail(&out, original: original, hole: hole, distOut: distOut, width: w, height: h, radius: r, strength: strength, seed: seed)
-
-        // 3. Into the photo: the hole only, a short ramp at its rim, nothing that is kept.
-        let ramp = Float(max(1.5, upscale * 0.75))
+        // 2. Into the photo: the hole only, a short ramp at its rim, nothing that is kept.
+        let ramp = Float(max(1.5, upscale * rampWidth))
         var result = original
         for i in 0..<n where hole[i] != 0 {
             var a = min(1, distIn[i] / ramp)
@@ -90,6 +83,20 @@ public enum FillFinish {
         guard sources.count > 16 else { return }
         var targets: [Int32] = []
         for i in 0..<n where hole[i] != 0 { targets.append(Int32(i)) }
+        // How much fine detail the photo has around the hole (its own pixels only, spread over the hole) and at every place: a
+        // blurred background next to a sharp tree got the tree's detail as swirls. Places are matched on it too, and no more of it
+        // is added than the photo has nearby.
+        var own = [Float](repeating: 0, count: n)
+        var ownSum: Double = 0
+        for q in sources { let i = Int(q); var a: Float = 0
+            for c in 0..<3 { a += abs(min(grainCap, max(-grainCap, original[i * 3 + c] - lo[i * 3 + c]))) }
+            own[i] = a / 3; ownSum += Double(own[i]) }
+        let ownMean = Float(ownSum / Double(sources.count))
+        let wide = max(8, r * 8)
+        let nearby = maskedBlur1(own, isSource.map { $0 ? 1 : 0 }, w, h, radius: wide)
+        var want = [Float](repeating: ownMean, count: n)
+        for t in targets { let p = Int(t); if nearby.weights[p] > 1e-3 { want[p] = nearby.values[p] } }
+        let at = maskedBlur1(own, isSource.map { $0 ? 1 : 0 }, w, h, radius: max(2, r * 2)).values
         var rnd = Rand(seed)
         var nnf = [Int32](repeating: -1, count: n)
         var cost = [Float](repeating: .infinity, count: n)
@@ -98,7 +105,8 @@ public enum FillFinish {
         lf.withUnsafeBufferPointer { F in lo.withUnsafeBufferPointer { L in
             func d(_ p: Int, _ q: Int, _ best: Float) -> Float {
                 let px = p % w, py = p / w, qx = q % w, qy = q / w
-                var s: Float = 0
+                let e = at[q] - want[p]
+                var s: Float = e * e * detailMatch
                 for (ox, oy) in offs {
                     let ax = min(w - 1, max(0, px + ox)), ay = min(h - 1, max(0, py + oy))
                     let a = (ay * w + ax) * 3, b = ((qy + oy) * w + qx + ox) * 3
@@ -141,11 +149,25 @@ public enum FillFinish {
                 }
             }
         } }
-        // The matched places' fine detail.
+        // The matched places' fine detail. Grain, not pattern: each step is capped (copied in full, a branch's or a pot's edges came
+        // out as a pattern of leaves in a large plain fill).
+        var add = [Float](repeating: 0, count: n * 3)
+        var amount = [Float](repeating: 0, count: n)
         for t in targets {
             let p = Int(t), q = Int(nnf[p])
             guard q >= 0 else { continue }
-            for c in 0..<3 { img[p * 3 + c] += (original[q * 3 + c] - lo[q * 3 + c]) * strength }
+            var a: Float = 0
+            for c in 0..<3 {
+                let v = min(grainCap, max(-grainCap, original[q * 3 + c] - lo[q * 3 + c]))
+                add[p * 3 + c] = v; a += abs(v)
+            }
+            amount[p] = a / 3
+        }
+        let found = boxBlur(amount, w, h, 1, radius: max(2, r * 2), passes: 2)
+        for t in targets {
+            let p = Int(t)
+            let s = found[p] > want[p] && found[p] > 1e-4 ? want[p] / found[p] : 1
+            for c in 0..<3 { img[p * 3 + c] += add[p * 3 + c] * s * strength }
         }
     }
 
@@ -195,6 +217,18 @@ public enum FillFinish {
         let bw = boxBlur(weight, w, h, 1, radius: radius, passes: 2)
         var out = [Float](repeating: 0, count: n * 3)
         for i in 0..<n where bw[i] > 1e-6 { for c in 0..<3 { out[i * 3 + c] = bv[i * 3 + c] / bw[i] } }
+        return (out, bw)
+    }
+
+    /// `maskedBlur` for one channel.
+    static func maskedBlur1(_ v: [Float], _ weight: [Float], _ w: Int, _ h: Int, radius: Int) -> (values: [Float], weights: [Float]) {
+        let n = w * h
+        var vw = [Float](repeating: 0, count: n)
+        for i in 0..<n where weight[i] != 0 { vw[i] = v[i] * weight[i] }
+        let bv = boxBlur(vw, w, h, 1, radius: radius, passes: 2)
+        let bw = boxBlur(weight, w, h, 1, radius: radius, passes: 2)
+        var out = [Float](repeating: 0, count: n)
+        for i in 0..<n where bw[i] > 1e-6 { out[i] = bv[i] / bw[i] }
         return (out, bw)
     }
 

@@ -24,6 +24,9 @@ public enum LaMaInpainter {
     /// is behind, not so much that the 800-pixel picture loses its detail (2× made a 1700-pixel arm come out as a blur).
     nonisolated(unsafe) static var contextScale = Double(ProcessInfo.processInfo.environment["MACPLAYER_LAMA_CONTEXT"] ?? "") ?? 1.3
 
+    /// How wide a band of what is kept is hidden from the network next to a hole, as a share of the photo's shorter side.
+    nonisolated(unsafe) static var keepBand = Double(ProcessInfo.processInfo.environment["MACPLAYER_KEEP_BAND"] ?? "") ?? 0.015
+
     /// The app ships a compiled model; tests and development builds may compile the fetched package.
     public static func modelLocation() throws -> URL {
         if let url = Bundle.main.url(forResource: "LaMa", withExtension: "mlmodelc", subdirectory: "Models") { return url }
@@ -130,7 +133,14 @@ public enum LaMaInpainter {
                     if let keep { keepCrop![dst + x] = keep[src + x] }
                 }
             }
-            let filled = try infer(model, picture: cropCG, hole: holeCrop, context: context, space: space)
+            // What is kept next to the hole is hidden from the network in a thin band: seeing the very edge of a kept sleeve, it
+            // drew the sleeve on into the hole; not seeing it, it places that edge itself, and the kept pixels go back as they were.
+            var modelHole = holeCrop
+            if let kc = keepCrop {
+                let band = EraseMask.dilate(holeCrop, width: r.width, height: r.height, by: max(4, Int(Double(min(w, h)) * keepBand)))
+                for i in 0..<modelHole.count where kc[i] != 0 && band[i] != 0 { modelHole[i] = 1 }
+            }
+            let filled = try infer(model, picture: cropCG, hole: modelHole, context: context, space: space)
             let upscale = Double(max(r.width, r.height)) / Double(side)
             let finished = FillFinish.finish(fill: filled, original: original, hole: holeCrop, keep: keepCrop,
                                              width: r.width, height: r.height, upscale: upscale)

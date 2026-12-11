@@ -224,6 +224,14 @@ save, an Advanced disclosure; buttons pinned at the bottom. Export sizes limit t
 `screencapture -l <n>` (a sheet does not draw into `cacheDisplay`).
 **0.14.1** The library's Text tab shows one group at a time (`TextLibrarySection`: Styles / Presets / Shapes / Stickers, own tab buttons that
 share the panel's width — a `.segmented` Picker asked for more width than the panel and pushed the column out; `MACPLAYER_TEXT_SECTION` for snapshots).
+**0.25.1 Cleaner removals.** `PhotoErase.masks`: keep picks first; a remove pick is grown by max(0.5 % of short side, √area ×
+`pickGrowBySize` 0.06, env `MACPLAYER_PICK_GROW`) — a blurred person's soft rim is not in the SAM mask and was drawn back as a ghost; then
+− keep. `LaMaInpainter`: keep pixels within `keepBand` (1.5 % of short side, env `MACPLAYER_KEEP_BAND`) of the hole are hidden from the network
+(it saw the kept sleeve's edge and drew a red sleeve on into the hole); they go back unchanged. `FillFinish`: the seam colour match is REMOVED
+(a ring touching a kept red sleeve tinted the fill teal); grain = PatchMatch on coarse look + local detail amount (`detailMatch` 108), each
+copied step capped ±`grainCap` 8, band radius ≤ `detailMaxRadius` 2 px (wider pasted swirls into bokeh), scaled to no more than the photo's own
+detail around the hole (masked blur of |high-pass| over source pixels, radius 8r); rim ramp = `rampWidth` 2 × enlargement (was 0.75; hard
+seam across a cushion). Env `MACPLAYER_DETAIL_STRENGTH/BAND/MAXR/MATCH`, `MACPLAYER_GRAIN_CAP`, `MACPLAYER_RAMP` are for tuning with the probe.
 **0.25.0 Pick/keep objects, finished fills.** Core: `EraseClick{x,y,on}`, `ErasePick{clicks, keep}`, `EraseStep{strokes, picks, keepStrokes}`
 (decodeIfPresent; a strokes-only step encodes exactly as 0.24.0 so projects and `macplayer-erased` cache keys are unchanged); `EraseStep.parse`
 (probe/debug text: `x,y;…@r` stroke, `k:` keep stroke, `p:x,y,+;x,y,-` pick, `kp:` keep pick, `|` marks, `&` steps); `EraseMask.dilate`.

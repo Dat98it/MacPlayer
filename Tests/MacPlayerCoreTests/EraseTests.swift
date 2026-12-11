@@ -86,7 +86,7 @@ struct EraseTests {
         return (0..<(w * h * 3)).map { _ in 120 + Float(r.next() % 21) - 10 }
     }
 
-    @Test func theFinishMatchesTheShadeAddsDetailAndChangesOnlyTheHoleLessWhatIsKept() {
+    @Test func theFinishKeepsTheFillsShadeAddsGrainAndChangesOnlyTheHoleLessWhatIsKept() {
         let w = 160, h = 120
         let original = noisyFlat(w, h)
         var hole = [UInt8](repeating: 0, count: w * h), keep = [UInt8](repeating: 0, count: w * h)
@@ -104,8 +104,24 @@ struct EraseTests {
         }
         #expect(outside == 0 && kept == 0, "outside \(outside), kept \(kept) pixels changed")
         let mean = sum / n, sd = (sq / n - mean * mean).squareRoot()
-        #expect(abs(mean - 120) < 4, "the shade meets the photo's: \(mean)")
+        #expect(abs(mean - 145) < 4, "the fill's shade is kept (no colour match: it tinted fills next to a kept sleeve): \(mean)")
         #expect(sd > 2, "the photo's grain is there, not a flat patch: sd \(sd)")
+    }
+
+    /// A hole in a smooth part of the photo gets no more grain than is around it, however much there is elsewhere (a blurred
+    /// background next to a sharp tree got the tree's detail as swirls).
+    @Test func aHoleInASmoothPartGetsNoMoreGrainThanIsAroundIt() {
+        let w = 200, h = 120
+        var original = noisyFlat(w, h)
+        for y in 0..<h { for x in 90..<w { for c in 0..<3 { original[(y * w + x) * 3 + c] = 120 } } }
+        var hole = [UInt8](repeating: 0, count: w * h)
+        for y in 40..<80 { for x in 140..<175 { hole[y * w + x] = 1 } }
+        let fill = [Float](repeating: 120, count: w * h * 3)
+        let out = FillFinish.finish(fill: fill, original: original, hole: hole, keep: nil, width: w, height: h, upscale: 2)
+        var sum: Float = 0, sq: Float = 0, n: Float = 0
+        for y in 45..<75 { for x in 145..<170 { let v = out[(y * w + x) * 3]; sum += v; sq += v * v; n += 1 } }
+        let mean = sum / n, sd = max(0, sq / n - mean * mean).squareRoot()
+        #expect(sd < 1.5, "smooth stays smooth: sd \(sd)")
     }
 }
 

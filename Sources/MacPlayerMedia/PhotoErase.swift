@@ -46,6 +46,9 @@ public enum PhotoErase {
     /// How much a picked thing is grown (its outline from the selection model is close but soft, and a thing has a halo and a
     /// shadow), as a share of the shorter side.
     public static let pickGrowShare = 0.005
+    /// A large thing is grown more: by this share of its own size (the square root of its area). Out of focus, the edge of a
+    /// person melts into a wide soft rim the selection does not take, and a rim left behind is drawn back in as a ghost.
+    nonisolated(unsafe) public static var pickGrowBySize = Double(ProcessInfo.processInfo.environment["MACPLAYER_PICK_GROW"] ?? "") ?? 0.06
 
     /// The painted part of one step at this picture's size, grown a little (strokes only).
     public static func mask(_ step: EraseStep, width: Int, height: Int) -> [UInt8] {
@@ -61,15 +64,20 @@ public enum PhotoErase {
         var keep: [UInt8]? = step.keepStrokes.isEmpty ? nil : EraseMask.rasterize(step.keepStrokes, width: w, height: h)
         if !step.picks.isEmpty {
             try ObjectSelector.shared.prepare(cg, key: key)
-            let grow = max(2, Int((Double(min(w, h)) * pickGrowShare).rounded()))
-            for pick in step.picks where !pick.clicks.isEmpty {
-                let m = try ObjectSelector.shared.mask(points: pick.clicks.map { ObjectSelector.Point(x: $0.x, y: $0.y, on: $0.on) }, width: w, height: h)
-                if pick.keep {
-                    if keep == nil { keep = m } else { for i in 0..<m.count where m[i] != 0 { keep![i] = 1 } }
-                } else {
-                    let g = EraseMask.dilate(m, width: w, height: h, by: grow)
-                    for i in 0..<g.count where g[i] != 0 { fill[i] = 1 }
-                }
+            func select(_ pick: ErasePick) throws -> [UInt8] {
+                try ObjectSelector.shared.mask(points: pick.clicks.map { ObjectSelector.Point(x: $0.x, y: $0.y, on: $0.on) }, width: w, height: h)
+            }
+            for pick in step.picks where pick.keep && !pick.clicks.isEmpty {
+                let m = try select(pick)
+                if keep == nil { keep = m } else { for i in 0..<m.count where m[i] != 0 { keep![i] = 1 } }
+            }
+            let base = max(2, Int((Double(min(w, h)) * pickGrowShare).rounded()))
+            for pick in step.picks where !pick.keep && !pick.clicks.isEmpty {
+                let m = try select(pick)
+                let area = m.reduce(0) { $0 + Int($1) }
+                let grow = max(base, Int((Double(area).squareRoot() * pickGrowBySize).rounded()))
+                let g = EraseMask.dilate(m, width: w, height: h, by: grow)
+                for i in 0..<g.count where g[i] != 0 { fill[i] = 1 }
             }
         }
         if let keep { for i in 0..<fill.count where keep[i] != 0 { fill[i] = 0 } }

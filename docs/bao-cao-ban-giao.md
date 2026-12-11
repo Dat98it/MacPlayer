@@ -1429,6 +1429,24 @@ Ghi nhận thêm: chữ luôn được vẽ trên mọi ảnh/lớp (thứ tự 
 **Kiểm thử trên cửa sổ thật** (bản debug, `--sandbox`, danh sách thử): 373 điểm và 300 điểm — đủ 5 nút, cân giữa; 260 điểm — `⏮ ⏸ ⏭`; bấm ⏭/⏮ qua cửa sổ nổi vẫn chuyển đúng video. Ảnh chụp ở 373 và 300. Toàn bộ test qua.
 
 
+## Bản 0.25.1 — Xoá vật thể sạch hơn, chỗ lấp tự nhiên hơn (11/12/2026)
+
+**Yêu cầu:** xoá nốt mảng tối còn sót ở ảnh 9676; thử thật kỹ trên 4 ảnh mẫu đến khi chỉnh chu toàn bộ. Giữ nguyên ảnh gốc.
+
+**Nguyên nhân và cách sửa (soi từng ảnh ở tỉ lệ 1:1):**
+- **Mảng tối ở 9676:** hai người ở hậu cảnh trái còn tóc đen và quần tối chưa được chọn, và vì nền xoá phông, viền mờ quanh người không nằm trong vùng SAM chọn, nên LaMa vẽ lại thành bóng ma. Sửa: vật được xoá rộng thêm theo kích thước của chính nó (6 % cạnh của vật, tối thiểu 0,5 % cạnh ảnh như trước), vùng giữ vẫn trừ ra sau cùng. Đã thử 3 %: vẫn còn bóng đầu người; 6 %: sạch, cột và cửa sổ nối liền.
+- **Vệt đỏ dọc mép tay áo bé (9646, 9656):** LaMa nhìn thấy mép tay áo được giữ và vẽ kéo dài tay áo vào chỗ lấp. Sửa: che một dải mỏng của vùng giữ sát chỗ lấp (1,5 % cạnh ảnh) khỏi mắt mô hình; các điểm ảnh đó vẫn được trả về nguyên vẹn. Đã thử 0 / 1,5 % / 3 %: 1,5 % tốt nhất.
+- **Chỗ lấp ám xanh:** bước khớp màu ở mép (0.25.0) lấy cả màu tay áo đỏ được giữ nên nhuộm cả mảng lấp sang xanh. **Đã bỏ** bước này.
+- **Vân xoáy trong nền xoá phông (9676):** bước bù hạt chép cả cấu trúc của cây thông sắc nét vào nền nhoè. Sửa: chỉ chép hạt mịn (bán kính tối đa 2 điểm ảnh, mỗi bước tối đa ±8 mức), chọn chỗ nguồn có độ chi tiết giống quanh chỗ lấp, và không thêm nhiều hơn lượng chi tiết thật của ảnh quanh đó.
+- **Đường nối cứng ở mép gối (9676):** dải chuyển tiếp ở mép rộng gấp đôi độ phóng (trước 0,75×).
+- **Ngón tay người lớn đỡ sau lưng bé** lộ giữa tay và thân bé (9645, 9646, 9656): thêm một cú bấm chọn cho mỗi ảnh; chỗ đó được lấp bằng áo len hoặc nền sàn.
+
+**Kiểm chứng trên app thật** (bản debug, `--sandbox`, bấm chọn/giữ qua lớp đánh dấu, Xoá, lưu qua đường Xuất; mã băm 4 ảnh gốc trước/sau khớp): cả 4 ảnh sạch sau một lần Xoá. Kết quả: `…/Ảnh có vật thể bị thừa dùng cho MacPlayer test/Kết quả xoá vật thể - MacPlayer 0.25.1/` (thư mục mới; các thư mục cũ và ảnh gốc giữ nguyên). Thời gian bản release (công cụ dòng lệnh, cùng mã): ảnh 7 MP 6–8 s, ảnh 24 MP 18–28 s (máy đang tải nặng).
+
+**Kiểm thử:** Core sửa test chỗ lấp (giữ đúng sắc độ của chỗ lấp, có hạt, không đổi ngoài vùng và vùng giữ) và thêm `aHoleInASmoothPartGetsNoMoreGrainThanIsAroundIt`. Core 533 qua; Media 279: 278 qua, một test đo tốc độ xuất (`FastExportTests`, ngưỡng 5 s) hỏng vì một tiến trình ngoài chiếm CPU, chạy riêng qua 4/4; nhóm mô hình 14 qua; bản dịch 0 thiếu.
+
+**Còn lại:** chỗ tay áo bé bị tay người lớn che phải tự vẽ lại nên ở 1:1 hơi mềm; ảnh 9656 còn cái quạt góc trên (chỉ được yêu cầu xoá ở 9646).
+
 ## Bản 0.25.0 — Xoá vật thể chính xác, chỗ lấp tự nhiên (11/12/2026)
 
 **Yêu cầu (người bảo trì, sau khi dùng 0.24.0):** vật thể xoá chưa triệt để (còn sót chi tiết), lại xoá nhầm làm mất nét vật cần giữ; phần tiếp giáp sau khi xoá bị nhoè, không tự nhiên, cần bù chi tiết để người xem không biết từng có vật ở đó. Giữ nguyên ảnh gốc, không xoá gì. Người bảo trì đồng ý tải và đóng gói mô hình SAM (94 MB).
