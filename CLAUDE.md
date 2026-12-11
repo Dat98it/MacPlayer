@@ -224,6 +224,28 @@ save, an Advanced disclosure; buttons pinned at the bottom. Export sizes limit t
 `screencapture -l <n>` (a sheet does not draw into `cacheDisplay`).
 **0.14.1** The library's Text tab shows one group at a time (`TextLibrarySection`: Styles / Presets / Shapes / Stickers, own tab buttons that
 share the panel's width — a `.segmented` Picker asked for more width than the panel and pushed the column out; `MACPLAYER_TEXT_SECTION` for snapshots).
+**0.24.0 Remove objects from photos.** Core `Inpaint.swift`: `EraseStroke`/`EraseDot` (fractions of the upright photo, radius share of
+the shorter side), `EraseStep` (one press of Remove), `EraseMask.rasterize/bounds`, `RGBImage`, `Inpainter` (multi-scale PatchMatch completion,
+deterministic; kept only as the fallback: tried first at the maintainer's request and it left flat/blurred patches on real photos).
+`VideoLook.erase: [EraseStep]?` (decodeIfPresent, in `changesPicture`). Media `LaMaInpainter`: LaMa (big-lama) Core ML, 800×800 BGRA + L8 mask
+(255 = fill), `computeUnits .all`; `crops` groups painted pixels on an 8-px grid (near = 3 cells) → each group cut with `contextScale` 1.3×
+its size (≥512 px; 2× blurred a 1700-px arm), scaled to 800, filled, scaled back, blended with a Gaussian-soft mask; groups whose crops overlap
+are merged; everything outside the mask is untouched. `PhotoErase.apply` (LaMa, else `Inpainter`), `mask` (grown by 0.4 % of the short side),
+`cleaned(source:steps:)` = full-size upright result cached in memory (3) and `tmp/macplayer-erased/<fnv>.png`; `PhotoRenderer.export` uses
+it as the base before crop/colour, so preview = export. App: `InspectorTab.erase` (photo projects only; `tabs(for: .video)` excludes it),
+`ErasePane` (InspectorErase.swift: brush size, Remove (Return), Clear Painting, Restore Original Photo, progress), `EraseBrushView` over
+`PhotoHostView` (takes the mouse only while `photoEraseEditing`; strokes drawn in one 45 % red transparency layer clipped to the photo; brush
+ring), session `erasePending/eraseBrush/eraseProgress/erasedBase`, `applyErase` (one undo "Remove Objects"), `restoreErasedPhoto`;
+`renderPhoto` shows the photo whole and upright with no texts/logos while painting, and uses `erasedPreview` (the cleaned photo scaled to the
+preview). Model files: `Resources/Models/LaMa.mlpackage` is NOT in git (weight.bin 215 MB > GitHub's limit): `Scripts/fetch_inpaint_model.sh`
+fetches revision 5ed76e37… of huggingface.co/mlboydaisuke/LaMa-CoreML and checks SHA-256 (also run by `build_app.sh`);
+`Scripts/compile_inpaint_model.swift` compiles it into the app; `LaMa.source.json`, `LICENSE-LaMa.txt` (Apache-2.0) ship with it. Release
+DMG ~227 MB. `Scripts/test.sh` runs `PhotoEraseTests` with the vocal suite (alongside, a timing export test went over 5 s).
+Vision instance masks (person/foreground) were tried for tap-to-select: they merged the baby and the adult's arm into one, so not used.
+Debug: `MACPLAYER_DEV_NEWPROJECT` now makes a photo project from a photo; `MACPLAYER_DEV_DO` steps `erasetool`,
+`erasepaint:x,y;x,y@r/…` (through `EraseBrushView`'s own mouse handlers), `eraserun`, `photosave:<folder>:<name>`, `winshot:<png>`;
+`macplayer-probe erase <photo> <new.png> "<strokes>" [mask.png]` (release builds need `MACPLAYER_LAMA_MODEL=<package or mlmodelc>`).
+
 **0.23.7** PiP ±10 s now hide only under 300 pt (was 380): the maintainer's usual 373-pt window showed `⏮ ⏸ ⏭` and took ⏮ ⏭ for the
 old 10 s buttons ("I don't see the video buttons"). Dev aid `MACPLAYER_PIP_NARROW=<pt>` for the `pipsteps` narrow picture.
 

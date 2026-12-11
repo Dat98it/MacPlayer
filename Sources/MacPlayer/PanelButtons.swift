@@ -48,6 +48,7 @@ extension InspectorTab {
         case .clips: return "scissors"
         case .layers: return "square.3.layers.3d"
         case .picture: return "crop.rotate"
+        case .erase: return "eraser"
         case .color: return "slider.horizontal.below.sun.max"
         case .mask: return "person.crop.rectangle"
         case .effects: return "wand.and.stars"

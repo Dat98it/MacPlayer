@@ -1829,3 +1829,19 @@
 "Float the playing video in a small window when I switch to another app or window" = "Tự nổi video đang phát thành cửa sổ nhỏ khi chuyển sang ứng dụng hoặc cửa sổ khác";
 "Back 10 seconds" = "Lùi 10 giây";
 "Forward 10 seconds" = "Tiến 10 giây";
+
+/* Remove objects from photos (0.24.0) */
+"Remove Objects" = "Xoá vật thể";
+"Objects can be removed from still photos only." = "Chỉ xoá được vật thể trên ảnh tĩnh.";
+"Paint over what should go — a person, a hand, writing — then press Remove. Paint a little past its edges." = "Tô lên thứ cần xoá — người, bàn tay, chữ… — rồi bấm Xoá. Tô lấn ra ngoài mép một chút.";
+"Brush size" = "Cỡ cọ";
+"Removing" = "Đang xoá";
+"Removing… (on this Mac, a few seconds)" = "Đang xoá… (chạy trên máy này, vài giây)";
+"Remove" = "Xoá";
+"Remove what is painted (Return)" = "Xoá vùng đã tô (Return)";
+"Clear Painting" = "Bỏ vùng tô";
+"Removed %d times" = "Đã xoá %d lần";
+"Restore Original Photo" = "Khôi phục ảnh gốc";
+"Removal runs on this Mac only (the LaMa model, built into MacPlayer). The photo file itself is never changed: save the result with Export." = "Việc xoá chạy ngay trên máy này (mô hình LaMa có sẵn trong MacPlayer). Tệp ảnh gốc không bao giờ bị thay đổi: lưu kết quả bằng Xuất.";
+"Paint what to remove" = "Tô vùng cần xoá";
+"The objects could not be removed from this photo." = "Không xoá được vật thể trên ảnh này.";

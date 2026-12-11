@@ -1,4 +1,4 @@
-# MacPlayer 0.23.7: cài đặt và chia sẻ
+# MacPlayer 0.24.0: cài đặt và chia sẻ
 
 **MacPlayer** (trước đây tên MacVideo) là app miễn phí cho macOS để xem và chỉnh sửa video lẫn ảnh: cắt, ghép, chỉnh màu chuyên nghiệp, tách nền và mặt nạ, chuyển cảnh, hiệu ứng giọng, chữ, hình dán, rồi xuất ngay trên Mac. Mọi thứ chạy trên máy bạn: không tài khoản, không kết nối mạng, không gửi video đi đâu, không thu thập dữ liệu.
 
@@ -9,7 +9,7 @@ Giấy phép MIT: dùng, sao chép và chia sẻ tự do (xem mục cuối).
 - Đã kiểm thử trên Mac chip Apple (M1 trở đi). **Mac Intel chưa được thử**, không cam kết chạy.
 
 ## Cài đặt
-1. Tải `MacPlayer-0.23.7.dmg` (hoặc `.zip`) từ nơi người chia sẻ cho bạn.
+1. Tải `MacPlayer-0.24.0.dmg` (hoặc `.zip`) từ nơi người chia sẻ cho bạn.
 2. Mở file `.dmg`, kéo **MacPlayer** vào thư mục **Applications**.
 3. Lần đầu mở, macOS báo không xác minh được nhà phát triển. Đây là bình thường: app chưa được Apple công chứng vì việc đó cần tài khoản nhà phát triển trả phí. Chọn một cách:
    - Chuột phải vào MacPlayer trong Applications, chọn **Mở**, rồi bấm **Mở** lần nữa; hoặc
@@ -24,12 +24,12 @@ Giấy phép MIT: dùng, sao chép và chia sẻ tự do (xem mục cuối).
 So mã SHA-256 của file với mã dưới đây. Khác nhau nghĩa là file đã bị đổi hoặc tải lỗi: đừng cài.
 
 ```bash
-shasum -a 256 MacPlayer-0.23.7.dmg
+shasum -a 256 MacPlayer-0.24.0.dmg
 ```
 
 ```
-d020f1a596a6a837aeb19db9e90ae43259514036bfc76fb9d60ffee95f7e181e  MacPlayer-0.23.7.dmg
-ca410216c3d239a979e5937fc9645450bee2cfdfa6c5f5a8f5ae446a98004965  MacPlayer-0.23.7.zip
+9f6f981e5757d7df0cdca91f64929accd5150640e1a2c912c725cc5659677309  MacPlayer-0.24.0.dmg
+c31012926ea91bf6b5ae021916bf06a444380a24e739384b0d184bea0bec055b  MacPlayer-0.24.0.zip
 ```
 
 ## Dùng nhanh

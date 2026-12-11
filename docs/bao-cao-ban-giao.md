@@ -1428,3 +1428,27 @@ Ghi nhận thêm: chữ luôn được vẽ trên mọi ảnh/lớp (thứ tự 
 
 **Kiểm thử trên cửa sổ thật** (bản debug, `--sandbox`, danh sách thử): 373 điểm và 300 điểm — đủ 5 nút, cân giữa; 260 điểm — `⏮ ⏸ ⏭`; bấm ⏭/⏮ qua cửa sổ nổi vẫn chuyển đúng video. Ảnh chụp ở 373 và 300. Toàn bộ test qua.
 
+
+## Bản 0.24.0 — Xoá vật thể trong ảnh (11/12/2026)
+
+**Yêu cầu:** thêm nút xoá vật thể trong chế độ chỉnh ảnh để xoá vật thể thừa một cách tự nhiên, đẹp nhất; kiểm chứng bằng bộ ảnh trong `/Volumes/Lexar 256GB/Ảnh có vật thể bị thừa dùng cho MacPlayer test` (4 ảnh: người lớn đỡ/chen cạnh bé, người ở hậu cảnh, chữ watermark "甜相机").
+
+**Cách chọn (người bảo trì quyết):** làm thuật toán có sẵn trước, không đạt thì dùng mô hình AI LaMa. Đã viết thuật toán lấp vùng PatchMatch nhiều tầng (kiểu "Content-Aware Fill"); thử trên sàn đá và watermark của IMG_9645: chỗ lấp thành mảng phẳng/nhoè lộ rõ, kể cả sau hai lần sửa (chép điểm ảnh khớp nhất, so khớp chỉ trên điểm đã biết ở tầng thô) — **không đạt**. Chuyển sang **LaMa** (big-lama, Samsung AI Center, Apache-2.0; bản Core ML của john-rocky trên Hugging Face, ghim revision `5ed76e37…`, 3 tệp 217 MB, SHA-256 khớp với mã Hugging Face công bố). Cùng chỗ thử: sàn và watermark biến mất tự nhiên. Thuật toán có sẵn giữ làm dự phòng khi thiếu mô hình.
+
+**Làm gì:**
+- Dự án ảnh có thẻ **Xoá vật thể**: ảnh hiện nguyên bản (chưa cắt/xoay, ẩn chữ/logo) để tô; cọ tô (đỏ trong, vòng tròn cỡ cọ, thanh Cỡ cọ), **Xoá** (Return), **Bỏ vùng tô**, **Khôi phục ảnh gốc**, thanh tiến trình. Mỗi lần xoá một bước hoàn tác; xoá nhiều lần chồng lên nhau.
+- Không phá huỷ: dự án chỉ lưu nét tô (`look.erase`); kết quả tính một lần trên ảnh độ phân giải đầy đủ, lưu đệm (bộ nhớ + thư mục tạm), xem trước và ảnh lưu ra là cùng điểm ảnh. Ảnh gốc không bao giờ bị ghi.
+- Ảnh lớn: mỗi cụm vùng tô cắt riêng với nền xung quanh 1,3 lần, đưa về 800×800 cho mô hình, phóng lại và chỉ ghép vùng tô (mép mềm); mọi điểm ảnh ngoài vùng tô giữ nguyên.
+- Mô hình không nằm trong git (tệp 215 MB vượt giới hạn GitHub): `Scripts/fetch_inpaint_model.sh` tải đúng phiên bản và kiểm SHA-256 khi build; app phát hành chứa sẵn mô hình, không tự tải gì. Bộ cài tăng lên ~227 MB.
+- Đã thử Vision (chọn người/vật bằng một cú bấm): Vision gộp em bé và cánh tay người lớn thành một, không tách được, nên chưa đưa vào.
+
+**Kiểm chứng trên app thật với 4 ảnh** (bản debug, `--sandbox`, dự án ảnh mới cho từng ảnh; tô qua chính lớp cọ bằng sự kiện chuột; Xoá; lưu qua đường Xuất thật; mã băm 4 ảnh gốc trước/sau khớp):
+- IMG_9676 (4284×5712): bàn tay + tay áo người lớn và hai người hậu cảnh trái — biến mất, vai áo bé liền, khung cửa sổ vàng nối tiếp; 9,5 s. Phóng to vùng người cũ hơi mềm (hậu cảnh vốn xoá phông).
+- IMG_9645, 9646, 9656 (1768×3840): người lớn mép phải (tay áo, tay, giày), watermark, người hậu cảnh (9656) — biến mất sau hai lần xoá (lần hai tô thêm chỗ sót sát người bé); 5–11 s mỗi lần. Vùng lấp bên phải 9646/9656 hơi phẳng nhưng hợp lý.
+- Ảnh kết quả: `…/Ảnh có vật thể bị thừa dùng cho MacPlayer test/Kết quả xoá vật thể - MacPlayer 0.24.0/` (4 tệp mới, không đụng ảnh gốc).
+- Bản phát hành: mô hình biên dịch trong app nạp và xoá đúng (3,5 s cho watermark).
+
+**Kiểm thử:** Core `EraseTests` (4: nét → vùng che, kích thước, dự án cũ mở được/lưu lại giữ nét xoá, thuật toán dự phòng không đụng ngoài vùng), Media `PhotoEraseTests` (3: nhóm vùng tô, ô vuông đỏ biến mất và điểm ảnh xa giữ nguyên, ảnh lưu = ảnh xem trước + ảnh gốc không đổi). Toàn bộ: Core 529, Media 279, mô hình 11 (tách lời 8 + xoá vật thể 3) — đều qua; bản dịch 0 thiếu.
+
+**Chưa kiểm chứng:** tô bằng chuột/bút thật trong cửa sổ đang được chọn (đã tô bằng sự kiện tạo từ code đi qua đúng các hàm của lớp cọ); ảnh HEIC/RAW rất lớn (>50 MP); vùng xoá cực lớn (hơn nửa ảnh) — chất lượng giảm vì mô hình chỉ thấy 800×800; máy Intel.
+

@@ -2,7 +2,7 @@
 
 Xem và chỉnh sửa **video lẫn ảnh**: cắt đoạn, ghép nhiều video, chỉnh màu chuyên nghiệp (đường cong, bánh xe màu, HSL, LUT), tách nền và mặt nạ, chuyển cảnh và keyframe, hiệu ứng giọng, chữ và hình dán, rồi xuất ngay trên Mac. Mọi xử lý diễn ra trên máy; không có tài khoản, không thu thập dữ liệu. Từ 0.15 app chỉ dùng mạng khi bạn tự dán một link video/ảnh để xem (Tệp ▸ Mở link…), ngoài ra không kết nối đi đâu.
 
-> **Trạng thái: bản 0.23.7 miễn phí (MIT), ký ad-hoc, chưa notarize.** Cài đặt và chia sẻ: [MacPlayer-Cai-dat-va-chia-se.md](MacPlayer-Cai-dat-va-chia-se.md). **Hướng dẫn sử dụng đầy đủ: [docs/huong-dan-su-dung.md](docs/huong-dan-su-dung.md).** Không có thanh toán/cấp phép/tự cập nhật. Xem [docs/bao-cao-ban-giao.md](docs/bao-cao-ban-giao.md) để biết chính xác cái gì đã làm, đã kiểm thử và chưa làm.
+> **Trạng thái: bản 0.24.0 miễn phí (MIT), ký ad-hoc, chưa notarize.** Cài đặt và chia sẻ: [MacPlayer-Cai-dat-va-chia-se.md](MacPlayer-Cai-dat-va-chia-se.md). **Hướng dẫn sử dụng đầy đủ: [docs/huong-dan-su-dung.md](docs/huong-dan-su-dung.md).** Không có thanh toán/cấp phép/tự cập nhật. Xem [docs/bao-cao-ban-giao.md](docs/bao-cao-ban-giao.md) để biết chính xác cái gì đã làm, đã kiểm thử và chưa làm.
 
 ## Yêu cầu
 
@@ -150,6 +150,7 @@ Mở một dự án video là thấy ngay bố cục quen thuộc của các app
 - **0.22.6:** pha đá phạt được đài chiếu lại mang tên **Đá phạt** (trước là Pha nguy hiểm), bắt đầu từ lúc chuẩn bị, kèm đoạn chiếu lại.
 - **0.22.7:** bắt được đá phạt nguy hiểm quay từ xa (lúc chuẩn bị cầu thủ vẫn đi lại, cú đá làm hình đổi ít): ví dụ 15:56 của trận FC98–FC 2K3. Mỗi pha đá phạt bắt đầu 8 giây trước cú đá.
 - **0.22.8:** bắt cả phạt góc/đá phạt khi Vision không thấy người trong cả hình ban đêm (ví dụ phạt góc 19:58); mọi pha đá phạt đông người đều được giữ (bỏ giới hạn 6 pha).
+- **0.24.0 — Xoá vật thể trong ảnh:** dự án ảnh có thẻ **Xoá vật thể**: tô lên người lạ, bàn tay, chữ watermark… rồi bấm Xoá, app lấp chỗ đó bằng nền xung quanh một cách tự nhiên, ngay trên máy (mô hình AI LaMa, Apache-2.0, có sẵn trong app, không dùng mạng). Xoá nhiều lần, mỗi lần một bước hoàn tác; ảnh gốc không bao giờ bị sửa. Bộ cài lớn hơn (~227 MB) vì có mô hình.
 - **0.23.7:** cửa sổ hình trong hình cỡ thường hiện đủ 5 nút `⏮ ↺10 ⏸ ↻10 ⏭` (trước đây dưới 380 điểm mất hai nút ±10 giây, khiến nút video trước/sau trông như nút tua); chỉ dưới 300 điểm mới gọn còn `⏮ ⏸ ⏭`.
 - **0.23.6:** cửa sổ hình trong hình có nút **video trước / video sau** khi phát từ danh sách phát (mờ khi không còn video trước/sau); hàng nút giữa sắp đối xứng `⏮ ↺10 ▶︎ ↻10 ⏭`, cửa sổ hẹp tự gọn thành `⏮ ▶︎ ⏭`.
 - **0.23.5:** hết một video, danh sách phát sang video kế tiếp thì cửa sổ hình trong hình **vẫn mở** và phát tiếp video mới (giữ góc, tự theo khung hình mới); chỉ đóng khi mục kế tiếp là nhạc hoặc ảnh.
@@ -265,6 +266,7 @@ MacPlayer mở cả ảnh (JPEG, PNG, HEIC, TIFF, GIF, WebP, AVIF, ảnh RAW c�
 - **Cắt:** khung cắt kéo trực tiếp trên ảnh (góc, cạnh, kéo bên trong để di chuyển, đường chia ba, hiện kích thước ảnh sẽ lưu), giữ tỉ lệ 1:1, 3:2, 4:5, 16:9…; khung luôn vẽ trên ảnh như đang hiển thị, kể cả khi đã xoay hoặc lật. Giá trị chính xác nằm trong mục "Giá trị chính xác".
 - **Chỉnh:** xoay, lật, khung, màu, 11 bộ lọc, làm nét/mờ/tối viền, chữ, hình khối và hình dán. Dùng chung bộ vẽ với video nên ảnh trên màn hình và ảnh lưu ra giống hệt nhau. Ảnh động: cùng một chỉnh sửa áp lên mọi khung.
 - **Lưu:** JPEG / PNG / HEIC / TIFF (và GIF cho ảnh động; ảnh động lưu PNG thành PNG động, giữ đủ màu và nền trong suốt, từ 0.16), chất lượng, giới hạn cạnh dài, tùy chọn bỏ vị trí GPS và thông tin máy ảnh. Luôn lưu thành ảnh mới, không bao giờ ghi đè file có sẵn và không bao giờ thay ảnh gốc. Ảnh được kiểm tra đọc lại được, đúng kích thước rồi mới đặt vào chỗ. Kích thước hiện trên màn hình đúng từng điểm ảnh với file được ghi.
+- **Xoá vật thể (0.24.0):** tô lên thứ cần xoá, bấm Xoá; lấp bằng mô hình LaMa chạy trên máy. Xem trước và ảnh lưu ra là cùng một kết quả.
 - **Dự án ảnh:** mọi chỉnh sửa ảnh nằm trong một dự án ảnh (một ảnh) tự lưu vào file `.macplayer`; có thể thêm **logo** (hình đặt lên ảnh, vẽ giống nhau trên màn hình và file lưu, kể cả mọi khung GIF). Nếu app tắt đột ngột sẽ được hỏi khôi phục.
 - Ảnh gốc không bao giờ bị sửa. Kiểm thử trên thư mục ảnh thật (2.542 ảnh JPEG/HEIC/PNG/WebP/AVIF): chỉ đọc, kiểm tra từng file và ngày giờ của cả thư mục trước/sau.
 

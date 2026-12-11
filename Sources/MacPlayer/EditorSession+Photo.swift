@@ -119,13 +119,16 @@ extension EditorSession {
         if colorCompare { look.color = ColorAdjust() }
         let overlays = source.overlays.filter { !CanvasLift.contains($0.id) }      // a thing being dragged is drawn by the editor until the drop
         if photoCropEditing { look.crop = .full; look.canvas = .source }          // the whole picture, so the frame has all of it to sit on
+        // Painting what to remove (0.24.0): the photo as it came, upright, whole, with nothing on it, so the strokes are where they look.
+        let erasing = photoEraseEditing
+        if erasing { look.crop = .full; look.canvas = .source; look.rotation = 0; look.flipHorizontal = false; look.flipVertical = false }
         let logos = PhotoLogo.load(source.overlayClips.filter { !CanvasLift.contains($0.id) }) { [weak self] path in
             if let i = self?.photoLogoCache[path] { return i }
             let i = PhotoLogo.readImage(path); self?.photoLogoCache[path] = i; return i
         }
         final class Job: @unchecked Sendable { let base: PhotoLoader.Loaded; let look: VideoLook; let overlays: [TextOverlay]; let logos: [PhotoLogo]
             init(_ b: PhotoLoader.Loaded, _ l: VideoLook, _ o: [TextOverlay], _ g: [PhotoLogo]) { base = b; look = l; overlays = o; logos = g } }
-        let job = Job(base, look, overlays, photoCropEditing ? [] : logos)
+        let job = Job(erasedPreview(base), look, erasing ? [] : overlays, photoCropEditing || erasing ? [] : logos)
         let frames = photoFrameBases
         if frames.count > 1 { photoFrames = [] }          // the one edited frame shows at once; the animation comes back when all frames are drawn
         final class Frames: @unchecked Sendable { let list: [CIImage]; init(_ l: [CIImage]) { list = l } }
@@ -161,8 +164,79 @@ extension EditorSession {
     // MARK: Cropping on the picture
 
     /// The frame is drawn when a photo is open on its Picture tool and the frame is switched on.
+    // MARK: Removing things (0.24.0)
+
+    /// The person is painting what to remove (the Remove Objects tool of a still photo).
+    var photoEraseEditing: Bool { isPhoto && activeTool == .erase && photoAnimation == nil }
+
+    /// The steps done so far.
+    var eraseSteps: [EraseStep] { project.look.erase ?? [] }
+
+    /// The preview's base with the removals done: ready → that; not yet → the last one ready (or the photo), and the work starts.
+    func erasedPreview(_ base: PhotoLoader.Loaded) -> PhotoLoader.Loaded {
+        let steps = canvasProject.look.erase ?? []
+        guard !steps.isEmpty, photoAnimation == nil, let url = sourceURL else { return base }
+        if let e = erasedBase, e.steps == steps { var b = base; b.image = e.image; return b }
+        startErase(steps, url: url, previewSize: base.image.extent.size)
+        if let e = erasedBase, steps.starts(with: e.steps) { var b = base; b.image = e.image; return b }
+        return base
+    }
+
+    private func startErase(_ steps: [EraseStep], url: URL, previewSize: CGSize) {
+        guard eraseWorking != steps else { return }
+        eraseWorking = steps
+        eraseProgress = 0
+        Task.detached(priority: .userInitiated) { [weak self] in
+            let done = try? PhotoErase.cleaned(source: url, steps: steps) { p in
+                Task { @MainActor in if self?.eraseWorking == steps { self?.eraseProgress = p } }
+                return true
+            }
+            // The preview's size: the finished photo made as small as the preview copy.
+            var small: CIImage?
+            if let done {
+                let k = Double(previewSize.width) / Double(max(1, done.width))
+                let full = CIImage(cgImage: done)
+                small = k < 0.999 ? full.applyingFilter("CILanczosScaleTransform", parameters: [kCIInputScaleKey: k, kCIInputAspectRatioKey: 1]) : full
+            }
+            await MainActor.run {
+                guard let self, self.eraseWorking == steps else { return }
+                self.eraseWorking = nil; self.eraseProgress = nil
+                if let small { self.erasedBase = (steps, small.transformed(by: CGAffineTransform(translationX: -small.extent.minX, y: -small.extent.minY))) }
+                else { self.flash(L("The objects could not be removed from this photo."), error: true) }
+                self.renderPhoto()
+            }
+        }
+    }
+
+    /// A stroke painted on the photo (fractions of the upright photo, radius of the brush now).
+    func beginEraseStroke(at p: EraseDot) { erasePending.append(EraseStroke(points: [p], radius: eraseBrush)) }
+    func continueEraseStroke(to p: EraseDot) {
+        guard var last = erasePending.popLast() else { return }
+        if let q = last.points.last, abs(q.x - p.x) + abs(q.y - p.y) < 0.002 { erasePending.append(last); return }
+        last.points.append(p); erasePending.append(last)
+    }
+
+    /// Removes what is painted: one step, one undo.
+    func applyErase() {
+        guard !erasePending.isEmpty, eraseProgress == nil else { return }
+        let step = EraseStep(strokes: erasePending)
+        erasePending = []
+        edit(L("Remove Objects")) { $0.look.erase = ($0.look.erase ?? []) + [step] }
+    }
+
+    func clearErasePending() { erasePending = [] }
+
+    /// Back to the photo as it came (every removal undone at once; one undo brings them back).
+    func restoreErasedPhoto() {
+        guard !eraseSteps.isEmpty else { return }
+        erasePending = []
+        edit(L("Restore Original Photo")) { $0.look.erase = nil }
+    }
+
     func updateCropEditing(tool: InspectorTab? = nil, adjusting: Bool? = nil) {
         let editing = isPhoto && (tool ?? activeTool) == .picture && (adjusting ?? photoCropAdjusting)
+        // Into or out of the Remove Objects tool the picture is drawn another way (whole and upright while painting).
+        if let tool, (tool == .erase) != (activeTool == .erase) { DispatchQueue.main.async { [weak self] in self?.renderPhoto() } }
         guard editing != photoCropEditing else { return }
         photoCropEditing = editing
         renderPhoto()

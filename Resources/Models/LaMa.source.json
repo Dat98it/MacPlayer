@@ -1,0 +1,14 @@
+{
+  "model": "LaMa (big-lama): Resolution-robust Large Mask Inpainting with Fourier Convolutions",
+  "authors": "Suvorov et al., Samsung AI Center Moscow (https://github.com/advimman/lama)",
+  "coreMLConversion": "john-rocky / mlboydaisuke (https://github.com/john-rocky/CoreML-Models)",
+  "source": "https://huggingface.co/mlboydaisuke/LaMa-CoreML",
+  "revision": "5ed76e3799ab4cad31381750d29880c267477e18",
+  "license": "Apache-2.0",
+  "input": "image 800x800 BGRA, mask 800x800 one-component 8-bit (255 = fill)",
+  "files": {
+    "Manifest.json": "c814fff3cedf827c044094545ef80b0280b6cb8dd0e5c0bcf69fd31921191e58",
+    "Data/com.apple.CoreML/model.mlmodel": "06a100ef99e0fd16326a3a8c4a687d13f7b26f544ea906a75338932d8554f953",
+    "Data/com.apple.CoreML/weights/weight.bin": "d0541f6044a94cd4982bfdac074fc1ccfe11d8f1f590c299d6b5071b501fc184"
+  }
+}

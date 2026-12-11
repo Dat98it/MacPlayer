@@ -31,7 +31,7 @@ Tài liệu này đi theo thứ tự bạn thường dùng: mở app → xem →
 
 **Yêu cầu:** macOS 15 trở lên. App mới được kiểm thử trên máy Apple Silicon (M1, M2, M3…); máy Intel chưa được thử.
 
-1. Mở file `MacPlayer-0.23.7.dmg` (hoặc giải nén file `.zip`).
+1. Mở file `MacPlayer-0.24.0.dmg` (hoặc giải nén file `.zip`).
 2. Kéo **MacPlayer** vào thư mục **Applications**.
 3. Lần đầu mở, macOS có thể chặn vì app chưa được Apple kiểm duyệt (notarize). Chuột phải vào MacPlayer ▸ **Mở**, hoặc vào **Cài đặt hệ thống ▸ Quyền riêng tư & Bảo mật ▸ Vẫn mở**.
 
@@ -531,6 +531,13 @@ Dùng để chỉnh một ảnh (kể cả ảnh động) với chữ và logo.
 - **Thư viện:** tab **Ảnh** (ảnh đầu là ảnh chính, các ảnh sau thành logo), **Chữ**, **Bộ lọc**. Kéo thả thẳng lên ảnh.
 - **Cắt:** khung cắt kéo ngay trên ảnh (bật "Chỉnh ngay trên ảnh" hoặc chọn một tỉ lệ: 1:1, 3:2, 2:3, 4:5, 16:9, 4:3), có đường chia ba và kích thước ảnh sẽ lưu.
 - **Chỉnh:** xoay, lật, màu (đủ bộ chỉnh màu chuyên nghiệp), bộ lọc, làm nét/mờ/tối viền, tách nền, chữ, hình, nhãn dán, **logo** (kéo, đổi cỡ, viền, độ mờ).
+- **Xoá vật thể** (thẻ **Xoá vật thể**): xoá người lạ, bàn tay, chữ watermark… khỏi ảnh một cách tự nhiên.
+  1. Mở thẻ **Xoá vật thể**: ảnh hiện nguyên bản (chưa cắt, chưa xoay) để tô cho chuẩn.
+  2. **Tô** lên thứ cần xoá bằng chuột; vùng tô hiện màu đỏ trong. Chỉnh **Cỡ cọ** cho vừa; tô **lấn ra ngoài mép** vật thể một chút (cả bóng, viền mờ của nó). Tô nhầm thì bấm **Bỏ vùng tô**.
+  3. Bấm **Xoá** (hoặc Return). App lấp chỗ đó bằng nền xung quanh, vài giây, ngay trên máy (mô hình AI LaMa có sẵn trong MacPlayer, không dùng mạng).
+  4. Còn sót thì tô thêm chỗ đó và bấm **Xoá** lần nữa. Mỗi lần xoá là một bước **Hoàn tác** (⌘Z); **Khôi phục ảnh gốc** bỏ hết các lần xoá.
+  5. Lưu kết quả bằng **Xuất** như mọi chỉnh sửa khác. Ảnh gốc không bao giờ bị thay đổi.
+  Mẹo: vật thể nằm sát người cần giữ (bàn tay đặt lên vai bé) thì tô sát mép, chừa phần người cần giữ; nền càng mờ/đơn giản kết quả càng tự nhiên. Chỉ dùng cho ảnh tĩnh.
 - **Đổi ảnh…** giữ nguyên màu, hiệu ứng, chữ, logo.
 - **Lưu:** JPEG, PNG, HEIC, TIFF (ảnh động: GIF hoặc PNG động), chất lượng, giới hạn cạnh dài, tuỳ chọn **bỏ thông tin nơi chụp** và thông tin máy ảnh. Luôn lưu thành ảnh mới.
 

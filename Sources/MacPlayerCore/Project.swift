@@ -186,19 +186,22 @@ public struct VideoLook: Codable, Equatable, Sendable {
     public var backdropHex: String?
     /// The frame following people (0.21): where the middle of a filled frame is on the picture over time. Nil: centred.
     public var reframe: [ReframeKey]?
+    /// Things removed from a photo (0.24.0), one step per press of "Remove": the painted strokes, filled in order. Nil: none.
+    /// Only the strokes are kept; the photo file is never changed.
+    public var erase: [EraseStep]?
     public init() {}
 
     /// Whether anything makes parts of the picture see-through.
     public var cutsOut: Bool { chromaKey != nil || mask != nil || isolateSubject }
 
     public var changesPicture: Bool {
-        !crop.isFull || rotation % 360 != 0 || flipHorizontal || flipVertical || canvas != .source || clipCanvas != nil || fit != .fit || !color.isNeutral || !effects.isNeutral || !motion.isEmpty || transitionIn != nil || stabilize > 0 || cutsOut || reframe != nil
+        !crop.isFull || rotation % 360 != 0 || flipHorizontal || flipVertical || canvas != .source || clipCanvas != nil || fit != .fit || !color.isNeutral || !effects.isNeutral || !motion.isEmpty || transitionIn != nil || stabilize > 0 || cutsOut || reframe != nil || !(erase ?? []).isEmpty
     }
     public var isNeutral: Bool { !changesPicture && speed == 1 }
 }
 
 extension VideoLook {
-    enum CodingKeys: String, CodingKey { case crop, rotation, flipHorizontal, flipVertical, canvas, clipCanvas, fit, color, speed, effects, motion, transitionIn, stabilize, chromaKey, mask, isolateSubject, backdropHex, reframe }
+    enum CodingKeys: String, CodingKey { case crop, rotation, flipHorizontal, flipVertical, canvas, clipCanvas, fit, color, speed, effects, motion, transitionIn, stabilize, chromaKey, mask, isolateSubject, backdropHex, reframe, erase }
 
     /// Projects saved before `effects` existed have no such key: they open with no effects.
     public init(from decoder: Decoder) throws {
@@ -222,6 +225,7 @@ extension VideoLook {
         isolateSubject = try c.decodeIfPresent(Bool.self, forKey: .isolateSubject) ?? false
         backdropHex = try c.decodeIfPresent(String.self, forKey: .backdropHex)
         reframe = try c.decodeIfPresent([ReframeKey].self, forKey: .reframe)
+        erase = try c.decodeIfPresent([EraseStep].self, forKey: .erase)
     }
 }
 

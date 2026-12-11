@@ -21,6 +21,7 @@ final class PhotoHostView: NSView {
     let layers = OverlayManipulatorView()
     let elements = ElementManipulatorView()
     private var crop: PhotoCropOverlayView?
+    private(set) var eraseBrush: EraseBrushView?
     private var animationTimer: Timer?
     private var frameIndex = 0
 
@@ -52,6 +53,11 @@ final class PhotoHostView: NSView {
         }
         let overlay = PhotoCropOverlayView(session: session, host: self)
         addSubview(overlay); crop = overlay
+        if session.isEditor {
+            // The brush for removing things (0.24.0), over everything while that tool is open.
+            let brush = EraseBrushView(session: session, host: self)
+            addSubview(brush); eraseBrush = brush
+        }
     }
 
     required init?(coder: NSCoder) { fatalError() }
@@ -78,6 +84,7 @@ final class PhotoHostView: NSView {
         imageLayer.isHidden = s.photoImage == nil
         CATransaction.commit()
         crop?.frame = bounds
+        eraseBrush?.frame = bounds
         crop?.needsDisplay = true
         layers.frame = bounds; elements.frame = bounds
         layers.needsDisplay = true; elements.needsDisplay = true

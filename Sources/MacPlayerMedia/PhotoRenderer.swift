@@ -144,6 +144,8 @@ public enum PhotoExporter {
         if options.format == .gif || options.format == .png, let animation = PhotoLoader.animation(url: source) { return try exportAnimation(source: source, animation: animation, look: look, overlays: overlays, logos: logos, options: options, to: destination) }
         let loaded = try PhotoLoader.full(url: source)
         var base = loaded.image
+        // Things removed (0.24.0): the same finished picture the preview shows.
+        if let steps = look.erase, !steps.isEmpty { base = CIImage(cgImage: try PhotoErase.cleaned(source: source, steps: steps)) }
         // A size limit is applied to the picture first, so the work is done on fewer pixels.
         let plan = plannedSize(width: Double(base.extent.width), height: Double(base.extent.height), look: look, maxLongEdge: options.maxLongEdge)
         if plan.scale < 1 { base = scaled(base, by: plan.scale) }

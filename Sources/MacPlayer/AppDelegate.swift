@@ -61,7 +61,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
             if parts.count == 2, !FileManager.default.fileExists(atPath: parts[1]) {
                 Task {
                     do {
-                        _ = try await EditorSession.makeProjectFile(kind: .video, media: URL(fileURLWithPath: parts[0]), at: parts[1])
+                        // A photo makes a photo project (0.24.0, to try removing objects on a real photo).
+                        let kind: ProjectKind = ImageFiles.isCandidate(parts[0]) ? .photo : .video
+                        _ = try await EditorSession.makeProjectFile(kind: kind, media: URL(fileURLWithPath: parts[0]), at: parts[1])
                         openProject(path: parts[1])
                     } catch { print("DEV_NEWPROJECT failed: \(error)") }
                 }
@@ -526,6 +528,52 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
                         // "pipshot:<png>" captures only that window; "pipright" lists the right-click menu; "pipclose" is its × button.
                         case "play": s.player.play()
                         case "pause": s.player.pause()
+                        // Removing things from a photo (0.24.0): "erasetool" opens the tool; "erasepaint:x,y;x,y@r/…" paints through the
+                        // brush view itself (mouse down/drag events at those places of the photo, r = brush share of the shorter side);
+                        // strokes separated by "/"; "eraserun" presses Remove and waits for the result; "photosave:<folder>:<name>" saves through savePhoto;
+                        // "winshot:<png>" captures this window.
+                        case "erasetool": s.activeTool = .erase
+                        case "erasepaint":
+                            func brushView(_ v: NSView?) -> EraseBrushView? { guard let v else { return nil }; if let b = v as? EraseBrushView { return b }; for c in v.subviews { if let b = brushView(c) { return b } }; return nil }
+                            if let b = brushView(w?.window?.contentView), let host = b.superview as? PhotoHostView, f.count > 1 {
+                                let r = host.pictureRect()
+                                // Strokes are separated by "/" here ("|" already separates the steps).
+                                for stroke in f.dropFirst().joined(separator: ":").split(separator: "/") {
+                                    let parts = stroke.split(separator: "@"); guard parts.count == 2, let rad = Double(parts[1]) else { continue }
+                                    s.eraseBrush = rad
+                                    let pts = parts[0].split(separator: ";").compactMap { p -> CGPoint? in
+                                        let v = p.split(separator: ",").compactMap { Double($0) }; guard v.count == 2 else { return nil }
+                                        return b.convert(CGPoint(x: r.minX + v[0] * r.width, y: r.maxY - v[1] * r.height), to: nil) }
+                                    for (k, pt) in pts.enumerated() {
+                                        if let e = NSEvent.mouseEvent(with: k == 0 ? .leftMouseDown : .leftMouseDragged, location: pt, modifierFlags: [], timestamp: 0,
+                                                                      windowNumber: b.window?.windowNumber ?? 0, context: nil, eventNumber: 0, clickCount: 1, pressure: 1) {
+                                            if k == 0 { b.mouseDown(with: e) } else { b.mouseDragged(with: e) }
+                                        }
+                                    }
+                                }
+                                print("DEV_ERASE painted \(s.erasePending.count) strokes, picture \(Int(r.width))x\(Int(r.height)) on screen")
+                            }
+                        case "eraserun":
+                            let t0 = Date()
+                            s.applyErase()
+                            try? await Task.sleep(nanoseconds: 300_000_000)
+                            for _ in 0..<1200 where s.eraseProgress != nil || s.erasedBase?.steps != s.eraseSteps { try? await Task.sleep(nanoseconds: 100_000_000) }
+                            try? await Task.sleep(nanoseconds: 800_000_000)
+                            print(String(format: "DEV_ERASE removed: %d steps, %.1f s, preview ready %@, undo \"%@\"", s.eraseSteps.count, Date().timeIntervalSince(t0),
+                                         s.erasedBase?.steps == s.eraseSteps ? "yes" : "no", s.history.undoLabel ?? "-"))
+                        case "photosave":
+                            if f.count > 2 {
+                                let before = s.photoDraft.lastSaved
+                                s.photoDraft.folder = f[1]; s.photoDraft.name = f[2]
+                                s.savePhoto()
+                                for _ in 0..<1200 where s.photoDraft.lastSaved == before { try? await Task.sleep(nanoseconds: 100_000_000) }
+                                print("DEV_ERASE saved \(s.photoDraft.lastSaved?.path ?? "nothing")")
+                            }
+                        case "winshot":
+                            if f.count > 1, let n = w?.window?.windowNumber {
+                                let t = Process(); t.executableURL = URL(fileURLWithPath: "/usr/sbin/screencapture"); t.arguments = ["-x", "-o", "-l", String(n), f[1]]
+                                try? t.run(); t.waitUntilExit()
+                            }
                         case "pipmenu":
                             if let item = NSApp.mainMenu?.items.compactMap(\.submenu).flatMap(\.items).first(where: { $0.action == #selector(togglePictureInPicture(_:)) }), let m = item.menu {
                                 m.update(); print("DEV_PIP menu \"\(item.title)\" enabled \(item.isEnabled) key ⌃⌘\(item.keyEquivalent)")

@@ -37,6 +37,37 @@ func run() async throws {
         if args.count > 7 { let wh = args[7].split(separator: "x").compactMap { Int($0) }; if wh.count == 2 { s.width = wh[0]; s.height = wh[1] } }
         try await SyntheticMedia.generate(to: url, spec: s)
         print("wrote \(url.path)")
+    case "erase":
+        // erase <photo> <new-output.png> "<x,y;x,y…@r|…>" [mask-picture.png]: removes what the strokes cover (fractions of the photo;
+        // r = brush radius as a share of the shorter side; "&" between strokes starts another Remove step). Only reads the photo.
+        guard args.count >= 5 else { fail("erase <photo> <new-output.png> <strokes> [mask-picture.png]") }
+        let src = URL(fileURLWithPath: args[2]), out = URL(fileURLWithPath: args[3])
+        guard !FileManager.default.fileExists(atPath: out.path) else { fail("will not write over \(out.path)") }
+        guard let isrc = CGImageSourceCreateWithURL(src as CFURL, nil),
+              let cg = CGImageSourceCreateThumbnailAtIndex(isrc, 0, [kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceCreateThumbnailWithTransform: true,
+                                                                       kCGImageSourceThumbnailMaxPixelSize: 100_000] as CFDictionary) else { fail("cannot read \(src.path)") }
+        let steps: [EraseStep] = args[4].split(separator: "&").map { stepText in
+            EraseStep(strokes: stepText.split(separator: "|").compactMap { s in
+                let parts = s.split(separator: "@"); guard parts.count == 2, let r = Double(parts[1]) else { return nil }
+                let pts = parts[0].split(separator: ";").compactMap { p -> EraseDot? in
+                    let v = p.split(separator: ",").compactMap { Double($0) }; return v.count == 2 ? EraseDot(x: v[0], y: v[1]) : nil }
+                return EraseStroke(points: pts, radius: r)
+            })
+        }
+        if args.count > 5 {
+            // The photo with the painted area in red, to see what was painted.
+            var img = PhotoErase.rgb(from: cg)
+            for st in steps {
+                let m = PhotoErase.mask(st, width: img.width, height: img.height)
+                for i in 0..<m.count where m[i] != 0 { img.pixels[i * 3] = img.pixels[i * 3] * 0.4 + 153; img.pixels[i * 3 + 1] *= 0.4; img.pixels[i * 3 + 2] *= 0.4 }
+            }
+            if let mc = PhotoErase.cgImage(from: img, colorSpace: cg.colorSpace) { try ImageWriter.write(mc, to: URL(fileURLWithPath: args[5]), photo: { var o = PhotoExportOptions(); o.format = .png; return o }()) }
+        }
+        let t0 = Date()
+        var last = -1
+        let done = PhotoErase.apply(steps, to: cg) { p in let pc = Int(p * 10); if pc != last { last = pc; print(String(format: "erasing %.0f%%", p * 100)) }; return true }
+        try ImageWriter.write(done, to: out, photo: { var o = PhotoExportOptions(); o.format = .png; return o }())
+        print(String(format: "erased %dx%d with %@ in %.1f s → %@", cg.width, cg.height, PhotoErase.engine, Date().timeIntervalSince(t0), out.lastPathComponent))
     case "tags":
         // tags <sound>…: what MacPlayer reads from each sound (title, artist, album, artwork size). Only reads.
         for a in args.dropFirst(2) {

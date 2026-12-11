@@ -41,6 +41,7 @@ struct PropertiesPanel: View {
                     case .color: ColorPane(session: session)
                     case .mask: MaskPane(session: session)
                     case .effects: EffectsPane(session: session)
+                    case .erase: ErasePane(session: session)
                     case .timing: TimingPane(session: session)
                     case .transitions: TransitionsPane(session: session)
                     case .audio: AudioPane(session: session)

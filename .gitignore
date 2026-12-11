@@ -4,3 +4,6 @@ build/
 *.xcodeproj
 .swiftpm/
 dist/
+
+# The inpainting model (215 MB, over GitHub's file limit): fetched by Scripts/fetch_inpaint_model.sh, pinned by SHA-256.
+Resources/Models/LaMa.mlpackage/
