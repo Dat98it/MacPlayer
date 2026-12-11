@@ -7,3 +7,5 @@ dist/
 
 # The inpainting model (215 MB, over GitHub's file limit): fetched by Scripts/fetch_inpaint_model.sh, pinned by SHA-256.
 Resources/Models/LaMa.mlpackage/
+# The object selection model (SAM 2.1 Small, 94 MB): fetched by Scripts/fetch_inpaint_model.sh, pinned by SHA-256.
+Resources/Models/SAM2/

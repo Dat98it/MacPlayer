@@ -551,13 +551,37 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
                                         }
                                     }
                                 }
-                                print("DEV_ERASE painted \(s.erasePending.count) strokes, picture \(Int(r.width))x\(Int(r.height)) on screen")
+                                print("DEV_ERASE painted \(s.eraseDraft.strokes.count + s.eraseDraft.keepStrokes.count) strokes, picture \(Int(r.width))x\(Int(r.height)) on screen")
+                            }
+                        // "erasemode:pick|brush|remove|keep" sets how marks are made; "eraseclick:x,y[,alt|shift]/…" clicks through the view
+                        // (Pick mode) and waits for the selection to show (0.24.1).
+                        case "erasemode":
+                            for m in f.dropFirst() {
+                                switch m { case "pick": s.eraseMode = .pick; case "brush": s.eraseMode = .brush; case "keep": s.eraseKeep = true; default: s.eraseKeep = false }
+                            }
+                        case "eraseclick":
+                            func brushView(_ v: NSView?) -> EraseBrushView? { guard let v else { return nil }; if let b = v as? EraseBrushView { return b }; for c in v.subviews { if let b = brushView(c) { return b } }; return nil }
+                            if let b = brushView(w?.window?.contentView), let host = b.superview as? PhotoHostView, f.count > 1 {
+                                let r = host.pictureRect()
+                                let t0 = Date()
+                                for c in f.dropFirst().joined(separator: ":").split(separator: "/") {
+                                    let v = c.split(separator: ","); guard v.count >= 2, let x = Double(v[0]), let y = Double(v[1]) else { continue }
+                                    var flags: NSEvent.ModifierFlags = []
+                                    if v.contains("alt") { flags.insert(.option) }; if v.contains("shift") { flags.insert(.shift) }
+                                    let pt = b.convert(CGPoint(x: r.minX + x * r.width, y: r.maxY - y * r.height), to: nil)
+                                    if let e = NSEvent.mouseEvent(with: .leftMouseDown, location: pt, modifierFlags: flags, timestamp: 0,
+                                                                  windowNumber: b.window?.windowNumber ?? 0, context: nil, eventNumber: 0, clickCount: 1, pressure: 1) { b.mouseDown(with: e) }
+                                    try? await Task.sleep(nanoseconds: 200_000_000)
+                                    for _ in 0..<600 where s.eraseSelecting { try? await Task.sleep(nanoseconds: 100_000_000) }
+                                }
+                                print(String(format: "DEV_ERASE picked %d objects (%d clicks), overlay %@, %.1f s", s.eraseDraft.picks.count,
+                                             s.eraseDraft.picks.reduce(0) { $0 + $1.clicks.count }, s.eraseOverlay?.draft == s.eraseDraft ? "shown" : "missing", Date().timeIntervalSince(t0)))
                             }
                         case "eraserun":
                             let t0 = Date()
                             s.applyErase()
                             try? await Task.sleep(nanoseconds: 300_000_000)
-                            for _ in 0..<1200 where s.eraseProgress != nil || s.erasedBase?.steps != s.eraseSteps { try? await Task.sleep(nanoseconds: 100_000_000) }
+                            for _ in 0..<6000 where s.eraseProgress != nil || s.erasedBase?.steps != s.eraseSteps { try? await Task.sleep(nanoseconds: 100_000_000) }
                             try? await Task.sleep(nanoseconds: 800_000_000)
                             print(String(format: "DEV_ERASE removed: %d steps, %.1f s, preview ready %@, undo \"%@\"", s.eraseSteps.count, Date().timeIntervalSince(t0),
                                          s.erasedBase?.steps == s.eraseSteps ? "yes" : "no", s.history.undoLabel ?? "-"))
@@ -566,7 +590,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenu
                                 let before = s.photoDraft.lastSaved
                                 s.photoDraft.folder = f[1]; s.photoDraft.name = f[2]
                                 s.savePhoto()
-                                for _ in 0..<1200 where s.photoDraft.lastSaved == before { try? await Task.sleep(nanoseconds: 100_000_000) }
+                                for _ in 0..<6000 where s.photoDraft.lastSaved == before { try? await Task.sleep(nanoseconds: 100_000_000) }
                                 print("DEV_ERASE saved \(s.photoDraft.lastSaved?.path ?? "nothing")")
                             }
                         case "winshot":

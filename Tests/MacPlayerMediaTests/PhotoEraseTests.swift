@@ -82,4 +82,52 @@ import MacPlayerCore
         for i in stride(from: 0, to: p.count, by: 4) where abs(Int(p[i]) - Int(f[i])) > 2 || abs(Int(p[i + 1]) - Int(f[i + 1])) > 2 { diff += 1 }
         #expect(diff == 0, "\(diff) pixels differ between the preview's picture and the saved one")
     }
+    @Test func theSameStepsAlwaysNameTheSameFinishedPicture() {
+        let steps = EraseStep.parse("p:0.8,0.6;0.7,0.5,-|kp:0.5,0.6|k:0.1,0.1;0.2,0.2@0.01|0.3,0.3@0.02&0.9,0.9@0.01")
+        let keys = Set((0..<50).map { _ in PhotoErase.cacheKey(path: "/p.jpg", size: 1, modified: Date(timeIntervalSince1970: 5), steps: steps) })
+        #expect(keys.count == 1, "preview and save must find the same finished picture: \(keys.count) different keys")
+        #expect(Set((0..<50).map { _ in PhotoErase.stepKey("k", steps[...]) }).count == 1)
+    }
+
+    @Test func whatIsMarkedToKeepNeverChanges() throws {
+        guard LaMaInpainter.isAvailable else { print("LaMa model not fetched: skipped"); return }
+        let src = picture()
+        // Keep the left half of the red square; the stroke covers all of it.
+        var keepStep = step
+        keepStep.keepStrokes = [EraseStroke(points: [EraseDot(x: 0.46, y: 0.5)], radius: 0.07)]
+        let out = PhotoErase.apply([keepStep], to: src)
+        let a = bytes(src), b = bytes(out)
+        let (_, keep) = try PhotoErase.masks(keepStep, on: src, key: "t")
+        var changed = 0
+        for i in 0..<(900 * 600) where keep![i] != 0 { if a[i * 4] != b[i * 4] || a[i * 4 + 1] != b[i * 4 + 1] || a[i * 4 + 2] != b[i * 4 + 2] { changed += 1 } }
+        #expect(changed == 0, "\(changed) kept pixels changed")
+        // The part not kept is filled (the kept half of the square stays and is context for it).
+        var filled = 0
+        for y in 260..<340 { for x in 480..<520 { let i = (y * 900 + x) * 4; if a[i] != b[i] || a[i + 1] != b[i + 1] || a[i + 2] != b[i + 2] { filled += 1 } } }
+        #expect(filled > 2000, "\(filled) pixels filled right of the kept part")
+    }
+}
+
+/// Picking a thing by clicking on it (0.24.1), with SAM 2.1 when it is present (fetched by Scripts/fetch_sam_model.sh).
+@Suite(.serialized) struct ObjectSelectorTests {
+    @Test func aClickOnADiscSelectsTheDiscAndNotTheBackground() throws {
+        guard ObjectSelector.isAvailable else { print("SAM model not fetched: skipped"); return }
+        let w = 800, h = 600
+        let ctx = CGContext(data: nil, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w * 4, space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                            bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)!
+        ctx.setFillColor(CGColor(red: 0.55, green: 0.6, blue: 0.65, alpha: 1)); ctx.fill(CGRect(x: 0, y: 0, width: w, height: h))
+        ctx.setFillColor(CGColor(red: 0.9, green: 0.3, blue: 0.1, alpha: 1)); ctx.fillEllipse(in: CGRect(x: 450, y: 200, width: 200, height: 200))
+        let cg = ctx.makeImage()!
+        try ObjectSelector.shared.prepare(cg, key: "disc-test")
+        // The disc's centre (550, 300) in fractions from the top-left.
+        let m = try ObjectSelector.shared.mask(points: [.init(x: 550.0 / 800, y: 300.0 / 600, on: true)], width: w, height: h)
+        var inDisc = 0, total = 0, outside = 0
+        for y in 0..<h { for x in 0..<w {
+            let d = ((Double(x) - 550) * (Double(x) - 550) + (Double(y) - 300) * (Double(y) - 300)).squareRoot()
+            if d < 90 { total += 1; if m[y * w + x] != 0 { inDisc += 1 } }
+            if d > 115 && m[y * w + x] != 0 { outside += 1 }
+        } }
+        #expect(Double(inDisc) / Double(total) > 0.95, "\(inDisc) of \(total) disc pixels")
+        #expect(outside < 2000, "\(outside) background pixels selected")
+    }
 }

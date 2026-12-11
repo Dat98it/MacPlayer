@@ -531,13 +531,18 @@ Dùng để chỉnh một ảnh (kể cả ảnh động) với chữ và logo.
 - **Thư viện:** tab **Ảnh** (ảnh đầu là ảnh chính, các ảnh sau thành logo), **Chữ**, **Bộ lọc**. Kéo thả thẳng lên ảnh.
 - **Cắt:** khung cắt kéo ngay trên ảnh (bật "Chỉnh ngay trên ảnh" hoặc chọn một tỉ lệ: 1:1, 3:2, 2:3, 4:5, 16:9, 4:3), có đường chia ba và kích thước ảnh sẽ lưu.
 - **Chỉnh:** xoay, lật, màu (đủ bộ chỉnh màu chuyên nghiệp), bộ lọc, làm nét/mờ/tối viền, tách nền, chữ, hình, nhãn dán, **logo** (kéo, đổi cỡ, viền, độ mờ).
-- **Xoá vật thể** (thẻ **Xoá vật thể**): xoá người lạ, bàn tay, chữ watermark… khỏi ảnh một cách tự nhiên.
-  1. Mở thẻ **Xoá vật thể**: ảnh hiện nguyên bản (chưa cắt, chưa xoay) để tô cho chuẩn.
-  2. **Tô** lên thứ cần xoá bằng chuột; vùng tô hiện màu đỏ trong. Chỉnh **Cỡ cọ** cho vừa; tô **lấn ra ngoài mép** vật thể một chút (cả bóng, viền mờ của nó). Tô nhầm thì bấm **Bỏ vùng tô**.
-  3. Bấm **Xoá** (hoặc Return). App lấp chỗ đó bằng nền xung quanh, vài giây, ngay trên máy (mô hình AI LaMa có sẵn trong MacPlayer, không dùng mạng).
-  4. Còn sót thì tô thêm chỗ đó và bấm **Xoá** lần nữa. Mỗi lần xoá là một bước **Hoàn tác** (⌘Z); **Khôi phục ảnh gốc** bỏ hết các lần xoá.
-  5. Lưu kết quả bằng **Xuất** như mọi chỉnh sửa khác. Ảnh gốc không bao giờ bị thay đổi.
-  Mẹo: vật thể nằm sát người cần giữ (bàn tay đặt lên vai bé) thì tô sát mép, chừa phần người cần giữ; nền càng mờ/đơn giản kết quả càng tự nhiên. Chỉ dùng cho ảnh tĩnh.
+- **Xoá vật thể** (thẻ **Xoá vật thể**): xoá người lạ, bàn tay, chữ watermark, quạt… khỏi ảnh một cách tự nhiên.
+  1. Mở thẻ **Xoá vật thể**: ảnh hiện nguyên bản (chưa cắt, chưa xoay, ẩn chữ/logo) để đánh dấu cho chuẩn.
+  2. Chọn **Bấm chọn vật thể** (mặc định) và **Xoá**, rồi **bấm chuột vào thứ cần xoá**. App tự nhận ra đường viền của nó (mô hình AI SAM 2.1) và tô đỏ trong đúng vật thể đó, chừa những gì nằm trước nó (ví dụ cành cây che một phần cái quạt).
+     - Vùng đỏ thiếu một phần (mới chọn tay áo, chưa có bàn tay): **bấm thêm** vào phần thiếu.
+     - Vùng đỏ lấn sang thứ không phải: **⌥-bấm** (giữ Option) vào phần chọn nhầm để bớt nó đi.
+     - Muốn xoá thêm một vật khác: **⇧-bấm** (giữ Shift) vào nó, hoặc bấm nút **Chọn vật thể khác** rồi bấm.
+  3. **Giữ lại** thứ quan trọng nằm sát vật cần xoá (em bé được bàn tay người lớn đỡ): chọn **Giữ lại** rồi bấm vào em bé, vùng đó tô xanh. Vùng xanh **không bao giờ bị thay đổi**, kể cả khi vùng xoá lấn sang.
+  4. Thứ khó bấm chọn (chữ watermark rất mờ, vệt bẩn) thì chuyển sang **Tô bằng cọ** và tô lên nó, tô lấn ra ngoài mép một chút. Cọ cũng dùng được với **Giữ lại**.
+  5. Bấm **Xoá** (hoặc Return). App lấp chỗ đó bằng nền xung quanh (mô hình AI LaMa), khớp màu ở mép và thêm lại hạt, vân thật của chính ảnh để chỗ lấp không bị nhoè. Vài giây, ngay trên máy, không dùng mạng.
+  6. Nút ↩︎ bỏ lần bấm/nét tô cuối; **Bỏ đánh dấu** bỏ hết. Còn sót thì đánh dấu tiếp và bấm **Xoá** lần nữa. Mỗi lần xoá là một bước **Hoàn tác** (⌘Z); **Khôi phục ảnh gốc** bỏ hết các lần xoá.
+  7. Lưu kết quả bằng **Xuất** như mọi chỉnh sửa khác. Ảnh gốc không bao giờ bị thay đổi.
+  Mẹo: lần bấm đầu trên một ảnh mất vài giây (app "nhìn" ảnh một lần), các lần bấm sau gần như tức thì. Nền càng đơn giản, kết quả càng tự nhiên; chỗ vật thể che mất một phần người cần giữ (bàn tay nắm tay áo) thì app phải tự vẽ lại phần đó, nên xem kỹ chỗ này. Chỉ dùng cho ảnh tĩnh.
 - **Đổi ảnh…** giữ nguyên màu, hiệu ứng, chữ, logo.
 - **Lưu:** JPEG, PNG, HEIC, TIFF (ảnh động: GIF hoặc PNG động), chất lượng, giới hạn cạnh dài, tuỳ chọn **bỏ thông tin nơi chụp** và thông tin máy ảnh. Luôn lưu thành ảnh mới.
 

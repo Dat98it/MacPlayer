@@ -208,28 +208,93 @@ extension EditorSession {
         }
     }
 
-    /// A stroke painted on the photo (fractions of the upright photo, radius of the brush now).
-    func beginEraseStroke(at p: EraseDot) { erasePending.append(EraseStroke(points: [p], radius: eraseBrush)) }
+    /// A stroke painted on the photo (fractions of the upright photo, radius of the brush now), to remove or to keep.
+    func beginEraseStroke(at p: EraseDot) {
+        eraseStrokeKeep = eraseKeep
+        let stroke = EraseStroke(points: [p], radius: eraseBrush)
+        if eraseKeep { eraseDraft.keepStrokes.append(stroke) } else { eraseDraft.strokes.append(stroke) }
+    }
     func continueEraseStroke(to p: EraseDot) {
-        guard var last = erasePending.popLast() else { return }
-        if let q = last.points.last, abs(q.x - p.x) + abs(q.y - p.y) < 0.002 { erasePending.append(last); return }
-        last.points.append(p); erasePending.append(last)
+        func extend(_ list: inout [EraseStroke]) {
+            guard var last = list.popLast() else { return }
+            if let q = last.points.last, abs(q.x - p.x) + abs(q.y - p.y) < 0.002 { list.append(last); return }
+            last.points.append(p); list.append(last)
+        }
+        if eraseStrokeKeep { extend(&eraseDraft.keepStrokes) } else { extend(&eraseDraft.strokes) }
     }
 
-    /// Removes what is painted: one step, one undo.
+    /// A click on the photo in Pick mode: adds to the thing being picked (or takes a part away, `subtract`), or starts another one.
+    func eraseClick(at p: EraseDot, subtract: Bool, newThing: Bool) {
+        let click = EraseClick(x: p.x, y: p.y, on: !subtract)
+        if newThing || eraseNewPick || eraseDraft.picks.last?.keep != eraseKeep || (eraseDraft.picks.last?.clicks.count ?? 0) >= ObjectSelector.maxPoints {
+            guard !subtract else { return }          // nothing picked yet to take a part from
+            eraseDraft.picks.append(ErasePick(clicks: [click], keep: eraseKeep))
+        } else {
+            eraseDraft.picks[eraseDraft.picks.count - 1].clicks.append(click)
+        }
+        eraseNewPick = false
+        refreshEraseOverlay()
+    }
+
+    /// The next click picks another thing.
+    func eraseStartNewThing() { eraseNewPick = true }
+
+    /// Takes back the last click (or, with no clicks, the last stroke).
+    func eraseUndoMark() {
+        if !eraseDraft.picks.isEmpty {
+            eraseDraft.picks[eraseDraft.picks.count - 1].clicks.removeLast()
+            if eraseDraft.picks.last?.clicks.isEmpty == true { eraseDraft.picks.removeLast(); eraseNewPick = true }
+            refreshEraseOverlay()
+        } else if !eraseDraft.keepStrokes.isEmpty, eraseKeep || eraseDraft.strokes.isEmpty { eraseDraft.keepStrokes.removeLast() }
+        else if !eraseDraft.strokes.isEmpty { eraseDraft.strokes.removeLast() }
+    }
+
+    /// Works out what the picks select (the selection model, on this Mac) and colours it for the photo.
+    func refreshEraseOverlay() {
+        let draft = eraseDraft
+        guard !draft.picks.isEmpty, let url = sourceURL else { eraseOverlay = nil; eraseSelecting = false; return }
+        let steps = eraseSteps
+        eraseSelecting = true
+        Task.detached(priority: .userInitiated) { [weak self] in
+            var image: CGImage?
+            if let base = try? PhotoErase.base(source: url, steps: steps) {
+                let k = min(1, 1400 / Double(max(base.width, base.height)))
+                let w = max(1, Int(Double(base.width) * k)), h = max(1, Int(Double(base.height) * k))
+                var rgba = [UInt8](repeating: 0, count: w * h * 4)
+                for pick in draft.picks {
+                    guard let m = try? PhotoErase.pickMask(pick, base: base, source: url, steps: steps, width: w, height: h) else { continue }
+                    let c: (UInt8, UInt8, UInt8) = pick.keep ? (52, 199, 89) : (255, 59, 48)
+                    for i in 0..<m.count where m[i] != 0 { rgba[i * 4] = c.0; rgba[i * 4 + 1] = c.1; rgba[i * 4 + 2] = c.2; rgba[i * 4 + 3] = 255 }
+                }
+                if let provider = CGDataProvider(data: Data(rgba) as CFData) {
+                    image = CGImage(width: w, height: h, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: w * 4, space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                                    bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.premultipliedLast.rawValue), provider: provider, decode: nil,
+                                    shouldInterpolate: true, intent: .defaultIntent)
+                }
+            }
+            await MainActor.run {
+                guard let self, self.eraseDraft == draft else { return }
+                self.eraseSelecting = false
+                if let image { self.eraseOverlay = (draft, image) }
+                else { self.eraseOverlay = nil; self.flash(L("The object could not be selected. Paint over it with the brush instead."), error: true) }
+            }
+        }
+    }
+
+    /// Removes what is marked: one step, one undo.
     func applyErase() {
-        guard !erasePending.isEmpty, eraseProgress == nil else { return }
-        let step = EraseStep(strokes: erasePending)
-        erasePending = []
+        guard !eraseDraft.isEmpty, eraseProgress == nil else { return }
+        let step = eraseDraft
+        clearErasePending()
         edit(L("Remove Objects")) { $0.look.erase = ($0.look.erase ?? []) + [step] }
     }
 
-    func clearErasePending() { erasePending = [] }
+    func clearErasePending() { eraseDraft = EraseStep(strokes: []); eraseOverlay = nil; eraseSelecting = false; eraseNewPick = true }
 
     /// Back to the photo as it came (every removal undone at once; one undo brings them back).
     func restoreErasedPhoto() {
         guard !eraseSteps.isEmpty else { return }
-        erasePending = []
+        clearErasePending()
         edit(L("Restore Original Photo")) { $0.look.erase = nil }
     }
 

@@ -43,27 +43,68 @@ public enum PhotoErase {
         return ctx.makeImage()
     }
 
-    /// The mask of one step at this picture's size, grown a little.
+    /// How much a picked thing is grown (its outline from the selection model is close but soft, and a thing has a halo and a
+    /// shadow), as a share of the shorter side.
+    public static let pickGrowShare = 0.005
+
+    /// The painted part of one step at this picture's size, grown a little (strokes only).
     public static func mask(_ step: EraseStep, width: Int, height: Int) -> [UInt8] {
         let grow = max(2, Int((Double(min(width, height)) * growShare).rounded()))
         return EraseMask.rasterize(step.strokes, width: width, height: height, grow: grow)
     }
 
+    /// What one step fills and what it keeps, on this picture: painted strokes and picked things to remove (grown), less what is
+    /// painted or picked to keep. `key` names the picture for the selection model (the same picture is looked at once).
+    public static func masks(_ step: EraseStep, on cg: CGImage, key: String) throws -> (fill: [UInt8], keep: [UInt8]?) {
+        let w = cg.width, h = cg.height
+        var fill = mask(step, width: w, height: h)
+        var keep: [UInt8]? = step.keepStrokes.isEmpty ? nil : EraseMask.rasterize(step.keepStrokes, width: w, height: h)
+        if !step.picks.isEmpty {
+            try ObjectSelector.shared.prepare(cg, key: key)
+            let grow = max(2, Int((Double(min(w, h)) * pickGrowShare).rounded()))
+            for pick in step.picks where !pick.clicks.isEmpty {
+                let m = try ObjectSelector.shared.mask(points: pick.clicks.map { ObjectSelector.Point(x: $0.x, y: $0.y, on: $0.on) }, width: w, height: h)
+                if pick.keep {
+                    if keep == nil { keep = m } else { for i in 0..<m.count where m[i] != 0 { keep![i] = 1 } }
+                } else {
+                    let g = EraseMask.dilate(m, width: w, height: h, by: grow)
+                    for i in 0..<g.count where g[i] != 0 { fill[i] = 1 }
+                }
+            }
+        }
+        if let keep { for i in 0..<fill.count where keep[i] != 0 { fill[i] = 0 } }
+        return (fill, keep)
+    }
+
     /// The photo with every step filled in turn (each one sees the result of the ones before). `progress` gets 0…1 over all of
-    /// them and returns false to stop (the picture as far as it got is returned).
+    /// them and returns false to stop (the picture as far as it got is returned). `key` names the photo (for the selection model).
     /// With the LaMa network when it is there (built into the app); the patch-based fill otherwise (a development build without
     /// the model, or a model that failed to load).
-    public static func apply(_ steps: [EraseStep], to cg: CGImage, progress: ((Double) -> Bool)? = nil) -> CGImage {
+    public static func apply(_ steps: [EraseStep], to cg: CGImage, key: String = UUID().uuidString, progress: ((Double) -> Bool)? = nil) -> CGImage {
         guard !steps.isEmpty else { return cg }
         var out = cg
         for (k, step) in steps.enumerated() {
-            let m = mask(step, width: out.width, height: out.height)
             let report: (Double) -> Bool = { p in progress?((Double(k) + p) / Double(steps.count)) ?? true }
-            if LaMaInpainter.isAvailable, let filled = try? LaMaInpainter.fill(out, mask: m, progress: report) { out = filled; continue }
-            let img = Inpainter.fill(rgb(from: out), mask: m, progress: report)
+            guard let (m, keep) = try? masks(step, on: out, key: stepKey(key, steps.prefix(k))) else { continue }
+            if LaMaInpainter.isAvailable, let filled = try? LaMaInpainter.fill(out, mask: m, keep: keep, progress: report) { out = filled; continue }
+            var img = Inpainter.fill(rgb(from: out), mask: m, progress: report)
+            if let keep {
+                let o = rgb(from: out)
+                for i in 0..<keep.count where keep[i] != 0 { for c in 0..<3 { img.pixels[i * 3 + c] = o.pixels[i * 3 + c] } }
+            }
             out = cgImage(from: img, colorSpace: out.colorSpace) ?? out
         }
         return out
+    }
+
+    /// JSON with its keys in a fixed order: the same steps always give the same text (a plain encoder may order the keys
+    /// differently from one call to the next, and the preview and the saved photo then each did the work again).
+    static var stableEncoder: JSONEncoder { let e = JSONEncoder(); e.outputFormatting = [.sortedKeys]; return e }
+
+    /// The name of the picture a step works on: the photo and the steps before it.
+    public static func stepKey(_ key: String, _ before: ArraySlice<EraseStep>) -> String {
+        let body = (try? stableEncoder.encode(Array(before))).map { String(decoding: $0, as: UTF8.self) } ?? ""
+        return "\(key)#\(body)"
     }
 
     /// Which way the photo is filled (for the debug output and the handover notes).
@@ -94,17 +135,51 @@ public enum PhotoErase {
         lock.unlock()
         let file = folder.appendingPathComponent(fileName(for: key))
         if let src = CGImageSourceCreateWithURL(file as CFURL, nil), let img = CGImageSourceCreateImageAtIndex(src, 0, nil) { remember(key, img); return img }
-        let loaded = try PhotoLoader.full(url: source)
-        let context = CIContext(options: [.workingColorSpace: NSNull(), .outputColorSpace: NSNull()])
-        let space = loaded.colorSpace ?? CGColorSpace(name: CGColorSpace.sRGB)!
-        guard let cg = context.createCGImage(loaded.image, from: loaded.image.extent, format: .RGBA8, colorSpace: space) else { throw PhotoError.unreadable(source.lastPathComponent) }
-        let done = apply(steps, to: cg, progress: progress)
+        let cg = try original(source)
+        let done = apply(steps, to: cg, key: photoKey(source), progress: progress)
         remember(key, done)
         try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         if let dest = CGImageDestinationCreateWithURL(file as CFURL, "public.png" as CFString, 1, nil) {
             CGImageDestinationAddImage(dest, done, nil); _ = CGImageDestinationFinalize(dest)
         }
         return done
+    }
+
+    /// The photo upright at its full size, as the removals start from.
+    public static func original(_ source: URL) throws -> CGImage {
+        let key = photoKey(source)
+        lock.lock()
+        if let o = lastOriginal, o.key == key { lock.unlock(); return o.image }
+        lock.unlock()
+        let cg = try decode(source)
+        lock.lock(); lastOriginal = (key, cg); lock.unlock()
+        return cg
+    }
+    nonisolated(unsafe) private static var lastOriginal: (key: String, image: CGImage)?
+
+    static func decode(_ source: URL) throws -> CGImage {
+        let loaded = try PhotoLoader.full(url: source)
+        let context = CIContext(options: [.workingColorSpace: NSNull(), .outputColorSpace: NSNull()])
+        let space = loaded.colorSpace ?? CGColorSpace(name: CGColorSpace.sRGB)!
+        guard let cg = context.createCGImage(loaded.image, from: loaded.image.extent, format: .RGBA8, colorSpace: space) else { throw PhotoError.unreadable(source.lastPathComponent) }
+        return cg
+    }
+
+    /// The photo with `steps` done, as the next step starts from (the photo itself when there are none).
+    public static func base(source: URL, steps: [EraseStep], progress: ((Double) -> Bool)? = nil) throws -> CGImage {
+        steps.isEmpty ? try original(source) : try cleaned(source: source, steps: steps, progress: progress)
+    }
+
+    /// The photo file as a name for the selection model (path, size, date).
+    public static func photoKey(_ source: URL) -> String {
+        let attrs = try? FileManager.default.attributesOfItem(atPath: source.path)
+        return "\(source.path)|\((attrs?[.size] as? NSNumber)?.int64Value ?? 0)|\((attrs?[.modificationDate] as? Date ?? .distantPast).timeIntervalSince1970)"
+    }
+
+    /// What a click selects on the picture the next step starts from, at `width` × `height` (for showing it).
+    public static func pickMask(_ pick: ErasePick, base: CGImage, source: URL, steps: [EraseStep], width: Int, height: Int) throws -> [UInt8] {
+        try ObjectSelector.shared.prepare(base, key: stepKey(photoKey(source), steps[...]))
+        return try ObjectSelector.shared.mask(points: pick.clicks.map { ObjectSelector.Point(x: $0.x, y: $0.y, on: $0.on) }, width: width, height: height)
     }
 
     /// Already done (in memory), without doing it.
@@ -125,7 +200,7 @@ public enum PhotoErase {
 
     /// A key for a finished picture: the photo file (path, size, date) and the steps.
     public static func cacheKey(path: String, size: Int64, modified: Date, steps: [EraseStep]) -> String {
-        let body = (try? JSONEncoder().encode(steps)).map { String(decoding: $0, as: UTF8.self) } ?? ""
+        let body = (try? stableEncoder.encode(steps)).map { String(decoding: $0, as: UTF8.self) } ?? ""
         return "\(path)|\(size)|\(modified.timeIntervalSince1970)|\(body)"
     }
 }

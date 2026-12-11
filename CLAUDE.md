@@ -224,6 +224,24 @@ save, an Advanced disclosure; buttons pinned at the bottom. Export sizes limit t
 `screencapture -l <n>` (a sheet does not draw into `cacheDisplay`).
 **0.14.1** The library's Text tab shows one group at a time (`TextLibrarySection`: Styles / Presets / Shapes / Stickers, own tab buttons that
 share the panel's width — a `.segmented` Picker asked for more width than the panel and pushed the column out; `MACPLAYER_TEXT_SECTION` for snapshots).
+**0.25.0 Pick/keep objects, finished fills.** Core: `EraseClick{x,y,on}`, `ErasePick{clicks, keep}`, `EraseStep{strokes, picks, keepStrokes}`
+(decodeIfPresent; a strokes-only step encodes exactly as 0.24.0 so projects and `macplayer-erased` cache keys are unchanged); `EraseStep.parse`
+(probe/debug text: `x,y;…@r` stroke, `k:` keep stroke, `p:x,y,+;x,y,-` pick, `kp:` keep pick, `|` marks, `&` steps); `EraseMask.dilate`.
+`FillFinish.finish` (per LaMa crop, full res): seam colour (masked-blur difference in a ring outside the hole spread inwards by normalised
+blur), detail (PatchMatch from hole pixels to known pixels comparing the fill's low-pass with the photo's low-pass, 3×3 samples; adds the
+matched pixel's high-pass; band radius = `detailBand` 2.0 × enlargement — 1× too faint, 3× patchy), rim ramp ~0.75 × enlargement, keep pixels
+never change. A second LaMa pass at ~1:1 over the seam band was tried and REMOVED (it drew a dark smooth ghost of the removed arm). Media
+`ObjectSelector` (SAM 2.1 Small, Apple Core ML: encoder 1024² once per picture key, prompt encoder + mask decoder per click set ≤14 points,
+best of 3 masks, logits bilinear-upscaled, > 0). Models in `Models/SAM2/*.mlmodelc`, else env `MACPLAYER_SAM_MODELS`, else DEBUG
+`Resources/Models/SAM2/*.mlpackage` (NOT in git; `Scripts/fetch_sam_model.sh` pins revision 883f5787…, `Scripts/compile_sam_models.swift`,
+`LICENSE-SAM2.txt`, `SAM2.source.json`). `PhotoErase.masks(step, on:key:)` = strokes ∪ dilated remove picks (0.5 % of short side) − keep;
+`apply(_:to:key:)` keys SAM by `stepKey(photoKey, steps before)`; `base/original/photoKey/pickMask`. `LaMaInpainter.fill(_:mask:keep:)` works in
+an RGBA byte buffer (`PixelBuffer`), `infer` (Lanczos back to crop size), then `FillFinish`. App: `EraseMode {pick, brush}`, session
+`eraseDraft/eraseMode/eraseKeep/eraseOverlay/eraseSelecting`, `eraseClick(subtract: ⌥, newThing: ⇧)`, `eraseUndoMark`, `refreshEraseOverlay`
+(SAM masks at ≤1400 px coloured red/green); `EraseBrushView` draws overlay, strokes, click dots. Debug steps `erasemode:pick|brush|remove|keep`,
+`eraseclick:x,y[,alt|shift]/…`. Probe: `erase … "<marks>" [mask.png]`, `segment <photo> <png> "x,y,+|x,y,-"`. test.sh isolates
+`ObjectSelectorTests` with the other model suites.
+
 **0.24.0 Remove objects from photos.** Core `Inpaint.swift`: `EraseStroke`/`EraseDot` (fractions of the upright photo, radius share of
 the shorter side), `EraseStep` (one press of Remove), `EraseMask.rasterize/bounds`, `RGBImage`, `Inpainter` (multi-scale PatchMatch completion,
 deterministic; kept only as the fallback: tried first at the maintainer's request and it left flat/blurred patches on real photos).

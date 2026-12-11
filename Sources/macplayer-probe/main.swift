@@ -38,36 +38,51 @@ func run() async throws {
         try await SyntheticMedia.generate(to: url, spec: s)
         print("wrote \(url.path)")
     case "erase":
-        // erase <photo> <new-output.png> "<x,y;x,y…@r|…>" [mask-picture.png]: removes what the strokes cover (fractions of the photo;
-        // r = brush radius as a share of the shorter side; "&" between strokes starts another Remove step). Only reads the photo.
+        // erase <photo> <new-output.png> "<marks>" [mask-picture.png]: removes what is marked (see EraseStep.parse: strokes
+        // "x,y;x,y…@r", picked things "p:x,y,+;…", kept "k:…@r" / "kp:…"; "&" starts another Remove step). Only reads the photo.
         guard args.count >= 5 else { fail("erase <photo> <new-output.png> <strokes> [mask-picture.png]") }
         let src = URL(fileURLWithPath: args[2]), out = URL(fileURLWithPath: args[3])
         guard !FileManager.default.fileExists(atPath: out.path) else { fail("will not write over \(out.path)") }
         guard let isrc = CGImageSourceCreateWithURL(src as CFURL, nil),
               let cg = CGImageSourceCreateThumbnailAtIndex(isrc, 0, [kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceCreateThumbnailWithTransform: true,
                                                                        kCGImageSourceThumbnailMaxPixelSize: 100_000] as CFDictionary) else { fail("cannot read \(src.path)") }
-        let steps: [EraseStep] = args[4].split(separator: "&").map { stepText in
-            EraseStep(strokes: stepText.split(separator: "|").compactMap { s in
-                let parts = s.split(separator: "@"); guard parts.count == 2, let r = Double(parts[1]) else { return nil }
-                let pts = parts[0].split(separator: ";").compactMap { p -> EraseDot? in
-                    let v = p.split(separator: ",").compactMap { Double($0) }; return v.count == 2 ? EraseDot(x: v[0], y: v[1]) : nil }
-                return EraseStroke(points: pts, radius: r)
-            })
-        }
+        let steps = EraseStep.parse(args[4])
+        let key = PhotoErase.photoKey(src)
         if args.count > 5 {
-            // The photo with the painted area in red, to see what was painted.
+            // The photo with what goes in red and what is kept in green, to see what was marked.
             var img = PhotoErase.rgb(from: cg)
-            for st in steps {
-                let m = PhotoErase.mask(st, width: img.width, height: img.height)
+            for (k, st) in steps.enumerated() {
+                guard let (m, keep) = try? PhotoErase.masks(st, on: cg, key: PhotoErase.stepKey(key, steps.prefix(k))) else { continue }
                 for i in 0..<m.count where m[i] != 0 { img.pixels[i * 3] = img.pixels[i * 3] * 0.4 + 153; img.pixels[i * 3 + 1] *= 0.4; img.pixels[i * 3 + 2] *= 0.4 }
+                if let keep { for i in 0..<keep.count where keep[i] != 0 { img.pixels[i * 3] *= 0.5; img.pixels[i * 3 + 1] = img.pixels[i * 3 + 1] * 0.5 + 120; img.pixels[i * 3 + 2] *= 0.5 } }
             }
             if let mc = PhotoErase.cgImage(from: img, colorSpace: cg.colorSpace) { try ImageWriter.write(mc, to: URL(fileURLWithPath: args[5]), photo: { var o = PhotoExportOptions(); o.format = .png; return o }()) }
         }
         let t0 = Date()
         var last = -1
-        let done = PhotoErase.apply(steps, to: cg) { p in let pc = Int(p * 10); if pc != last { last = pc; print(String(format: "erasing %.0f%%", p * 100)) }; return true }
+        let done = PhotoErase.apply(steps, to: cg, key: key) { p in let pc = Int(p * 10); if pc != last { last = pc; print(String(format: "erasing %.0f%%", p * 100)) }; return true }
         try ImageWriter.write(done, to: out, photo: { var o = PhotoExportOptions(); o.format = .png; return o }())
         print(String(format: "erased %dx%d with %@ in %.1f s → %@", cg.width, cg.height, PhotoErase.engine, Date().timeIntervalSince(t0), out.lastPathComponent))
+    case "segment":
+        // segment <photo> <new-overlay.png> "x,y,+|x,y,-…": what a click selects (fractions of the photo; + on the thing, − off it),
+        // drawn in red over the photo. Only reads the photo.
+        guard args.count >= 5 else { fail("segment <photo> <new-overlay.png> <points>") }
+        let src = URL(fileURLWithPath: args[2]), out = URL(fileURLWithPath: args[3])
+        guard !FileManager.default.fileExists(atPath: out.path) else { fail("will not write over \(out.path)") }
+        guard let isrc = CGImageSourceCreateWithURL(src as CFURL, nil),
+              let cg = CGImageSourceCreateThumbnailAtIndex(isrc, 0, [kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceCreateThumbnailWithTransform: true,
+                                                                       kCGImageSourceThumbnailMaxPixelSize: 100_000] as CFDictionary) else { fail("cannot read \(src.path)") }
+        let pts = args[4].split(separator: "|").compactMap { p -> ObjectSelector.Point? in
+            let v = p.split(separator: ","); guard v.count == 3, let x = Double(v[0]), let y = Double(v[1]) else { return nil }
+            return ObjectSelector.Point(x: x, y: y, on: v[2] != "-") }
+        let t0 = Date()
+        try ObjectSelector.shared.prepare(cg, key: src.path)
+        let t1 = Date()
+        let m = try ObjectSelector.shared.mask(points: pts, width: cg.width, height: cg.height)
+        print(String(format: "looked at the photo in %.1f s, selected in %.2f s, %d%% of the photo", t1.timeIntervalSince(t0), Date().timeIntervalSince(t1), m.filter { $0 != 0 }.count * 100 / m.count))
+        var img = PhotoErase.rgb(from: cg)
+        for i in 0..<m.count where m[i] != 0 { img.pixels[i * 3] = img.pixels[i * 3] * 0.4 + 153; img.pixels[i * 3 + 1] *= 0.4; img.pixels[i * 3 + 2] *= 0.4 }
+        if let mc = PhotoErase.cgImage(from: img, colorSpace: cg.colorSpace) { try ImageWriter.write(mc, to: out, photo: { var o = PhotoExportOptions(); o.format = .png; return o }()) }
     case "tags":
         // tags <sound>…: what MacPlayer reads from each sound (title, artist, album, artwork size). Only reads.
         for a in args.dropFirst(2) {

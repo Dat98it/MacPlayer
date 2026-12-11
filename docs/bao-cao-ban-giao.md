@@ -1429,6 +1429,28 @@ Ghi nhận thêm: chữ luôn được vẽ trên mọi ảnh/lớp (thứ tự 
 **Kiểm thử trên cửa sổ thật** (bản debug, `--sandbox`, danh sách thử): 373 điểm và 300 điểm — đủ 5 nút, cân giữa; 260 điểm — `⏮ ⏸ ⏭`; bấm ⏭/⏮ qua cửa sổ nổi vẫn chuyển đúng video. Ảnh chụp ở 373 và 300. Toàn bộ test qua.
 
 
+## Bản 0.25.0 — Xoá vật thể chính xác, chỗ lấp tự nhiên (11/12/2026)
+
+**Yêu cầu (người bảo trì, sau khi dùng 0.24.0):** vật thể xoá chưa triệt để (còn sót chi tiết), lại xoá nhầm làm mất nét vật cần giữ; phần tiếp giáp sau khi xoá bị nhoè, không tự nhiên, cần bù chi tiết để người xem không biết từng có vật ở đó. Giữ nguyên ảnh gốc, không xoá gì. Người bảo trì đồng ý tải và đóng gói mô hình SAM (94 MB).
+
+**Làm gì:**
+- **Bấm chọn vật thể** (mặc định): SAM 2.1 Small (Meta, Apache-2.0; bản Core ML của Apple, ghim revision `883f5787…`, 9 tệp kiểm SHA-256) tìm đúng đường viền vật thể từ cú bấm. Bấm thêm = lấy phần sót, ⌥-bấm = bớt phần chọn nhầm, ⇧-bấm / nút **Chọn vật thể khác** = vật mới. Vùng chọn hiện đỏ trong, điểm bấm hiện dấu +/−. Lần bấm đầu trên một ảnh vài giây (mô hình nhìn ảnh một lần), các lần sau dưới 1 giây.
+- **Giữ lại** (bấm hoặc tô): vùng xanh không bao giờ bị đổi, kể cả khi vùng xoá lấn sang (sửa "xoá nhầm làm mất nét").
+- **Chỗ lấp** (`FillFinish`, chạy ở độ phân giải gốc sau LaMa): khớp màu ở mép (đo chênh lệch ngay ngoài vùng lấp, lan vào trong); bù chi tiết: với mỗi điểm trong vùng lấp tìm chỗ của chính ảnh có dáng thô giống nhất (PatchMatch) và chép phần chi tiết mịn của chỗ đó; mép chuyển tiếp 1–2 điểm ảnh. Dải chi tiết đã thử 1×, 2×, 3× độ phóng: 1× gần như không thấy, 3× vỡ mảng, chọn 2×. Đã thử thêm lượt LaMa thứ hai ở gần độ phân giải gốc cho dải tiếp giáp: tạo bóng tối mịn theo hình cánh tay cũ, **đã bỏ**.
+- Cọ tô vẫn còn (cho watermark rất mờ, vệt bẩn), dùng được cả cho Xoá và Giữ lại. Nút ↩︎ bỏ lần bấm/nét tô cuối.
+- Dự án lưu cú bấm (không lưu ảnh mask); dự án 0.24.0 mở được, và bước chỉ có nét tô được ghi y như 0.24.0.
+- **Sửa lỗi có từ 0.24.0:** khoá đệm kết quả dựng từ JSON mà thứ tự khoá đổi giữa các lần → lưu ảnh và mở lại dự án phải xoá lại từ đầu (gấp đôi thời gian; ảnh 24 MP bản debug 14:38 → 7:34). Nay JSON sắp xếp khoá; có test.
+
+**Kiểm chứng trên app thật (bản debug, `--sandbox`, bấm qua chính lớp đánh dấu bằng sự kiện chuột, lưu qua đường Xuất; mã băm 4 ảnh gốc trước/sau khớp):**
+- IMG_9676: 2 cú bấm chọn trọn cánh tay người lớn, 1 cú bấm "giữ" em bé; bàn tay đang nắm tay áo bé được xoá mà tay áo bé vẫn sắc nét (0.24.0 làm nhoè tay áo). Thêm 3 nhóm bấm xoá các người ở hậu cảnh trái. Chỗ người cũ còn vài mảng tối mờ hoà vào nền xoá phông; chỗ bàn tay che tay áo phải tự vẽ lại nên hơi mềm.
+- IMG_9645/9646/9656: người lớn mép phải, bàn chân, logo "甜相机", cái quạt (9646: SAM chọn lồng quạt chừa các cành cây phía trước), người mép trái (9656) — sạch sau **một** lần Xoá (0.24.0 cần hai lần).
+- Kết quả: `…/Ảnh có vật thể bị thừa dùng cho MacPlayer test/Kết quả xoá vật thể - MacPlayer 0.25.0/` (thư mục mới; thư mục 0.24.0 và ảnh gốc giữ nguyên).
+- Tốc độ bản release với mô hình đã biên dịch trong app: IMG_9676 (24 MP, 5 vật thể + giữ em bé) 26 s; ảnh 7 MP 11–13 s. Bản debug chậm hơn nhiều (85–440 s) vì Swift không tối ưu.
+
+**Kiểm thử:** Core thêm 3 (bước cũ ghi như cũ + đọc/ghi cú bấm + cú pháp, nở mask, `FillFinish` khớp màu/có hạt/không đổi ngoài vùng và vùng giữ). Media thêm `whatIsMarkedToKeepNeverChanges`, `theSameStepsAlwaysNameTheSameFinishedPicture`, `ObjectSelectorTests` (bấm vào hình tròn chọn đúng hình tròn). Toàn bộ: Core 532, Media 279, mô hình 14 — đều qua; bản dịch 0 thiếu.
+
+**Chưa kiểm chứng:** bấm bằng chuột thật trong cửa sổ đang được chọn (đã bấm bằng sự kiện tạo từ code đi qua đúng hàm của lớp đánh dấu); bản release không chạy được các bước kiểm thử tự động nên đo tốc độ release bằng công cụ dòng lệnh (cùng mã xoá, cùng mô hình đã biên dịch); máy Intel.
+
 ## Bản 0.24.0 — Xoá vật thể trong ảnh (11/12/2026)
 
 **Yêu cầu:** thêm nút xoá vật thể trong chế độ chỉnh ảnh để xoá vật thể thừa một cách tự nhiên, đẹp nhất; kiểm chứng bằng bộ ảnh trong `/Volumes/Lexar 256GB/Ảnh có vật thể bị thừa dùng cho MacPlayer test` (4 ảnh: người lớn đỡ/chen cạnh bé, người ở hậu cảnh, chữ watermark "甜相机").

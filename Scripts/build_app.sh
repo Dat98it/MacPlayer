@@ -30,6 +30,10 @@ cp Resources/Models/LICENSE-UVR-MDX.txt Resources/Models/Instrumental.source.jso
 Scripts/fetch_inpaint_model.sh
 swift Scripts/compile_inpaint_model.swift Resources/Models/LaMa.mlpackage "$APP/Contents/Resources/Models/LaMa.mlmodelc"
 cp Resources/Models/LICENSE-LaMa.txt Resources/Models/LaMa.source.json "$APP/Contents/Resources/Models/"
+# Picking objects by clicking (0.24.1): Segment Anything 2.1 Small, fetched once (pinned, checked) and compiled into the app.
+Scripts/fetch_sam_model.sh
+swift Scripts/compile_sam_models.swift Resources/Models/SAM2 "$APP/Contents/Resources/Models/SAM2"
+cp Resources/Models/LICENSE-SAM2.txt Resources/Models/SAM2.source.json "$APP/Contents/Resources/Models/"
 
 # Ad-hoc signature: enough to run on the machine that built it. Distribution needs a Developer ID and notarization.
 codesign --force --sign - "$APP"

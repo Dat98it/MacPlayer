@@ -23,8 +23,8 @@ if [[ $# -eq 0 ]]; then
     # Core ML inference competes with the export timing checks for CPU/GPU. Run the model suite
     # separately, preserving the export speed thresholds and still running every test by default.
     # The object-removal model (LaMa, 0.24.0) is just as heavy: it runs with the vocal suite.
-    run_tests --skip VocalRemovalTests --skip PhotoEraseTests || exit $?
-    run_tests --skip-build --filter "VocalRemovalTests|PhotoEraseTests"
+    run_tests --skip VocalRemovalTests --skip PhotoEraseTests --skip ObjectSelectorTests || exit $?
+    run_tests --skip-build --filter "VocalRemovalTests|PhotoEraseTests|ObjectSelectorTests"
 else
     run_tests "$@"
 fi

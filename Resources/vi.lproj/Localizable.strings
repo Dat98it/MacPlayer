@@ -1845,3 +1845,24 @@
 "Removal runs on this Mac only (the LaMa model, built into MacPlayer). The photo file itself is never changed: save the result with Export." = "Việc xoá chạy ngay trên máy này (mô hình LaMa có sẵn trong MacPlayer). Tệp ảnh gốc không bao giờ bị thay đổi: lưu kết quả bằng Xuất.";
 "Paint what to remove" = "Tô vùng cần xoá";
 "The objects could not be removed from this photo." = "Không xoá được vật thể trên ảnh này.";
+
+/* Remove objects: picking and keeping (0.24.1) */
+"Mark by" = "Cách đánh dấu";
+"Click on Objects" = "Bấm chọn vật thể";
+"Paint" = "Tô bằng cọ";
+"Marks are" = "Đánh dấu để";
+"To Remove" = "Xoá";
+"To Keep" = "Giữ lại";
+"Mark what must stay untouched (a person next to what goes): it is never changed." = "Đánh dấu thứ phải giữ nguyên (người đứng cạnh vật cần xoá): vùng này không bao giờ bị thay đổi.";
+"Another Object" = "Chọn vật thể khác";
+"The next click picks another object (or hold ⇧ while clicking)" = "Lần bấm tiếp theo sẽ chọn một vật thể khác (hoặc giữ ⇧ khi bấm)";
+"Selecting" = "Đang nhận diện";
+"Remove what is marked (Return)" = "Xoá vùng đã đánh dấu (Return)";
+"Take back the last click or stroke" = "Bỏ lần bấm hoặc nét tô cuối";
+"Clear Marks" = "Bỏ đánh dấu";
+"Everything runs on this Mac only (the SAM 2.1 and LaMa models, built into MacPlayer). The photo file itself is never changed: save the result with Export." = "Mọi việc chạy ngay trên máy này (mô hình SAM 2.1 và LaMa có sẵn trong MacPlayer). Tệp ảnh gốc không bao giờ bị thay đổi: lưu kết quả bằng Xuất.";
+"Click on what should go; click again on a part it missed, ⌥-click on a part it took by mistake. ⇧-click picks another object." = "Bấm vào thứ cần xoá; bấm thêm vào phần bị sót, ⌥-bấm vào phần bị chọn nhầm. ⇧-bấm để chọn thêm vật thể khác.";
+"Click on what must stay (a person, a face) so it is never touched, even where the removal reaches over it." = "Bấm vào thứ phải giữ (người, khuôn mặt): vùng đó không bao giờ bị đụng tới, kể cả khi vùng xoá lấn sang.";
+"Paint over what must stay untouched next to what goes." = "Tô lên thứ phải giữ nguyên nằm sát vật cần xoá.";
+"Mark what to remove" = "Đánh dấu vùng cần xoá";
+"The object could not be selected. Paint over it with the brush instead." = "Không nhận diện được vật thể. Hãy dùng cọ tô lên nó.";

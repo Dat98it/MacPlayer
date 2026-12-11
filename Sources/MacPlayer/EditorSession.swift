@@ -143,7 +143,16 @@ final class EditorSession: NSObject, ObservableObject {
     @Published var photoCropEditing = false
     /// Removing things from the photo (0.24.0): what is painted but not removed yet, the brush (radius as a share of the photo's
     /// shorter side), and how far a removal has got (nil when none runs).
-    @Published var erasePending: [EraseStroke] = []
+    /// What is marked for the next Remove (0.24.1: picked things and strokes, to remove or to keep).
+    @Published var eraseDraft = EraseStep(strokes: [])
+    @Published var eraseMode: EraseMode = ObjectSelector.isAvailable ? .pick : .brush
+    @Published var eraseKeep = false
+    /// What the picks select, coloured, at a preview size (red: to remove, green: to keep), for the draft it was made for.
+    @Published var eraseOverlay: (draft: EraseStep, image: CGImage)?
+    @Published var eraseSelecting = false
+    /// The next click starts another thing (instead of adding to the last one).
+    var eraseNewPick = true
+    var eraseStrokeKeep = false
     @Published var eraseBrush: Double = 0.03
     @Published var eraseProgress: Double?
     /// The preview's photo with the removals done, for these steps.

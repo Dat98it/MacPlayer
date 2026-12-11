@@ -23,10 +23,76 @@ public struct EraseDot: Codable, Equatable, Sendable {
     public init(x: Double, y: Double) { self.x = x; self.y = y }
 }
 
-/// One use of "Remove": everything painted before pressing it, filled together.
+/// A click on the photo when picking a thing (0.24.1): where (fractions of the upright photo from the top-left) and whether it
+/// is on the thing (true) or on something next to it that is not part of it.
+public struct EraseClick: Codable, Equatable, Sendable {
+    public var x: Double, y: Double, on: Bool
+    public init(x: Double, y: Double, on: Bool = true) { self.x = x; self.y = y; self.on = on }
+}
+
+/// One thing picked by clicking (0.24.1): the clicks that outline it (the picture is cut along its edges by the object selection
+/// model), to remove or to keep.
+public struct ErasePick: Codable, Equatable, Sendable {
+    public var clicks: [EraseClick]
+    public var keep: Bool
+    public init(clicks: [EraseClick], keep: Bool = false) { self.clicks = clicks; self.keep = keep }
+}
+
+/// One use of "Remove": everything marked before pressing it, filled together. Painted strokes and picked things to remove; painted
+/// strokes and picked things to keep (never touched, even where a removal reaches over them).
 public struct EraseStep: Codable, Equatable, Sendable {
     public var strokes: [EraseStroke]
-    public init(strokes: [EraseStroke]) { self.strokes = strokes }
+    public var picks: [ErasePick]
+    public var keepStrokes: [EraseStroke]
+    public init(strokes: [EraseStroke], picks: [ErasePick] = [], keepStrokes: [EraseStroke] = []) {
+        self.strokes = strokes; self.picks = picks; self.keepStrokes = keepStrokes
+    }
+
+    public var isEmpty: Bool { strokes.isEmpty && picks.filter { !$0.keep }.isEmpty }
+    /// Anything marked at all (to remove or to keep).
+    public var hasMarks: Bool { !strokes.isEmpty || !picks.isEmpty || !keepStrokes.isEmpty }
+
+    /// Steps written as text (for the command-line probe and the debug steps): "&" between steps, "|" between marks; a mark is a
+    /// stroke "x,y;x,y…@r", a stroke to keep "k:x,y;…@r", a picked thing "p:x,y,+;x,y,-…" or a thing to keep "kp:x,y,+…".
+    public static func parse(_ text: String) -> [EraseStep] {
+        text.split(separator: "&").map { stepText in
+            var step = EraseStep(strokes: [])
+            for raw in stepText.split(separator: "|") {
+                var mark = Substring(raw), keep = false, pick = false
+                if mark.hasPrefix("kp:") { keep = true; pick = true; mark = mark.dropFirst(3) }
+                else if mark.hasPrefix("p:") { pick = true; mark = mark.dropFirst(2) }
+                else if mark.hasPrefix("k:") { keep = true; mark = mark.dropFirst(2) }
+                if pick {
+                    let clicks = mark.split(separator: ";").compactMap { c -> EraseClick? in
+                        let v = c.split(separator: ","); guard v.count >= 2, let x = Double(v[0]), let y = Double(v[1]) else { return nil }
+                        return EraseClick(x: x, y: y, on: v.count < 3 || v[2] != "-")
+                    }
+                    if !clicks.isEmpty { step.picks.append(ErasePick(clicks: clicks, keep: keep)) }
+                    continue
+                }
+                let parts = mark.split(separator: "@"); guard parts.count == 2, let r = Double(parts[1]) else { continue }
+                let pts = parts[0].split(separator: ";").compactMap { p -> EraseDot? in
+                    let v = p.split(separator: ",").compactMap { Double($0) }; return v.count == 2 ? EraseDot(x: v[0], y: v[1]) : nil }
+                if keep { step.keepStrokes.append(EraseStroke(points: pts, radius: r)) } else { step.strokes.append(EraseStroke(points: pts, radius: r)) }
+            }
+            return step
+        }
+    }
+
+    enum CodingKeys: String, CodingKey { case strokes, picks, keepStrokes }
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        strokes = try c.decodeIfPresent([EraseStroke].self, forKey: .strokes) ?? []
+        picks = try c.decodeIfPresent([ErasePick].self, forKey: .picks) ?? []
+        keepStrokes = try c.decodeIfPresent([EraseStroke].self, forKey: .keepStrokes) ?? []
+    }
+    // Written as 0.24.0 wrote it when there are only strokes (projects and finished pictures stay the same).
+    public func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(strokes, forKey: .strokes)
+        if !picks.isEmpty { try c.encode(picks, forKey: .picks) }
+        if !keepStrokes.isEmpty { try c.encode(keepStrokes, forKey: .keepStrokes) }
+    }
 }
 
 public enum EraseMask {
@@ -64,6 +130,30 @@ public enum EraseMask {
             }
         }
         return m
+    }
+
+    /// The mask grown by `r` pixels every way (a square reach, two quick passes).
+    public static func dilate(_ m: [UInt8], width w: Int, height h: Int, by r: Int) -> [UInt8] {
+        guard r > 0 else { return m }
+        var tmp = [UInt8](repeating: 0, count: w * h), out = [UInt8](repeating: 0, count: w * h)
+        m.withUnsafeBufferPointer { src in tmp.withUnsafeMutableBufferPointer { t in
+            for y in 0..<h {
+                let row = y * w
+                var last = -1_000_000
+                for x in 0..<w { if src[row + x] != 0 { last = x }; if x - last <= r { t[row + x] = 1 } }
+                last = 1_000_000
+                for x in stride(from: w - 1, through: 0, by: -1) { if src[row + x] != 0 { last = x }; if last - x <= r { t[row + x] = 1 } }
+            }
+        } }
+        tmp.withUnsafeBufferPointer { src in out.withUnsafeMutableBufferPointer { o in
+            for x in 0..<w {
+                var last = -1_000_000
+                for y in 0..<h { if src[y * w + x] != 0 { last = y }; if y - last <= r { o[y * w + x] = 1 } }
+                last = 1_000_000
+                for y in stride(from: h - 1, through: 0, by: -1) { if src[y * w + x] != 0 { last = y }; if last - y <= r { o[y * w + x] = 1 } }
+            }
+        } }
+        return out
     }
 
     /// The smallest rectangle holding every masked pixel, nil for an empty mask.

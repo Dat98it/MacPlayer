@@ -107,53 +107,110 @@ public enum LaMaInpainter {
         return out
     }
 
-    /// The photo with the masked pixels (1 = fill) filled by the network. `progress` gets 0…1 and may stop the work (false).
-    public static func fill(_ cg: CGImage, mask: [UInt8], progress: ((Double) -> Bool)? = nil) throws -> CGImage {
+    /// The photo with the masked pixels (1 = fill) filled by the network, then finished at full size (`FillFinish`: the colour at
+    /// the seam, the photo's own fine detail). Pixels marked in `keep` never change. `progress` gets 0…1 and may stop the work.
+    public static func fill(_ cg: CGImage, mask: [UInt8], keep: [UInt8]? = nil, progress: ((Double) -> Bool)? = nil) throws -> CGImage {
         let w = cg.width, h = cg.height
         let model = try model()
         let regions = crops(mask: mask, width: w, height: h)
         guard !regions.isEmpty else { return cg }
         let context = CIContext(options: [.workingColorSpace: NSNull(), .outputColorSpace: NSNull()])
-        var photo = CIImage(cgImage: cg)
-        let space = cg.colorSpace ?? CGColorSpace(name: CGColorSpace.sRGB)!
-        let maskImage = ciMask(mask, width: w, height: h)
+        let space = cg.colorSpace?.model == .rgb ? cg.colorSpace! : CGColorSpace(name: CGColorSpace.sRGB)!
+        var photo = PixelBuffer(cg, space: space)
         for (k, r) in regions.enumerated() {
             if let progress, !progress(Double(k) / Double(regions.count)) { break }
-            // Core Image counts rows from the bottom.
-            let rect = CGRect(x: r.x, y: h - r.y - r.height, width: r.width, height: r.height)
-            let sx = Double(side) / Double(r.width), sy = Double(side) / Double(r.height)
-            let toModel = CGAffineTransform(translationX: -rect.minX, y: -rect.minY).concatenating(CGAffineTransform(scaleX: sx, y: sy))
-            let square = CGRect(x: 0, y: 0, width: side, height: side)
-            let picture = photo.cropped(to: rect).transformed(by: toModel).cropped(to: square)
-            // The mask at the network's size, a little wider (scaling would otherwise leave a soft rim of the thing).
-            let holeSmall = maskImage.cropped(to: rect).transformed(by: toModel).cropped(to: square)
-                .applyingFilter("CIMorphologyMaximum", parameters: [kCIInputRadiusKey: 2]).cropped(to: square)
-            guard let pcg = context.createCGImage(picture, from: square, format: .RGBA8, colorSpace: space),
-                  let mcg = context.createCGImage(holeSmall, from: square, format: .L8, colorSpace: CGColorSpaceCreateDeviceGray()) else { throw Failure.run }
-            let inputs = model.modelDescription.inputDescriptionsByName
-            guard let ic = inputs["image"]?.imageConstraint, let mc = inputs["mask"]?.imageConstraint,
-                  let features = try? MLDictionaryFeatureProvider(dictionary: [
-                    "image": MLFeatureValue(cgImage: pcg, constraint: ic, options: nil),
-                    "mask": MLFeatureValue(cgImage: binary(mcg) ?? mcg, constraint: mc, options: nil)]),
-                  let result = try? model.prediction(from: features),
-                  let buffer = result.featureValue(for: "output")?.imageBufferValue else { throw Failure.run }
-            // Back to the crop's size and place.
-            let filled = CIImage(cvPixelBuffer: buffer)
-                .transformed(by: CGAffineTransform(scaleX: 1 / sx, y: 1 / sy).concatenating(CGAffineTransform(translationX: rect.minX, y: rect.minY)))
-                .cropped(to: rect)
-            // Only the painted part changes, with an edge as soft as the enlargement (a hard edge showed as a line).
-            let soft = max(1.5, 0.6 / min(sx, sy))
-            let alpha = maskImage.cropped(to: rect)
-                .applyingFilter("CIGaussianBlur", parameters: [kCIInputRadiusKey: soft])
-                .cropped(to: rect)
-            photo = filled.applyingFilter("CIBlendWithMask", parameters: [kCIInputBackgroundImageKey: photo, kCIInputMaskImageKey: alpha.clampedToExtent()])
-                .cropped(to: CGRect(x: 0, y: 0, width: w, height: h))
-            // Each region is put into pixels before the next (the next one may sit next to this one).
-            if regions.count > 1, let flat = context.createCGImage(photo, from: photo.extent, format: .RGBA8, colorSpace: space) { photo = CIImage(cgImage: flat) }
+            guard let cropCG = photo.image(x: r.x, y: r.y, width: r.width, height: r.height) else { throw Failure.run }
+            let original = photo.rgb(x: r.x, y: r.y, width: r.width, height: r.height)
+            var holeCrop = [UInt8](repeating: 0, count: r.width * r.height)
+            var keepCrop: [UInt8]? = keep == nil ? nil : [UInt8](repeating: 0, count: r.width * r.height)
+            for y in 0..<r.height {
+                let src = (r.y + y) * w + r.x, dst = y * r.width
+                for x in 0..<r.width {
+                    holeCrop[dst + x] = mask[src + x]
+                    if let keep { keepCrop![dst + x] = keep[src + x] }
+                }
+            }
+            let filled = try infer(model, picture: cropCG, hole: holeCrop, context: context, space: space)
+            let upscale = Double(max(r.width, r.height)) / Double(side)
+            let finished = FillFinish.finish(fill: filled, original: original, hole: holeCrop, keep: keepCrop,
+                                             width: r.width, height: r.height, upscale: upscale)
+            photo.setRGB(finished, x: r.x, y: r.y, width: r.width, height: r.height)
         }
         _ = progress?(1)
-        guard let out = context.createCGImage(photo, from: CGRect(x: 0, y: 0, width: w, height: h), format: .RGBA8, colorSpace: space) else { throw Failure.run }
-        return out
+        guard let done = photo.image(x: 0, y: 0, width: w, height: h) else { throw Failure.run }
+        return done
+    }
+
+    /// The network on one part of the photo (any size: made 800 × 800 and back), the hole (1 = fill) at the part's size. The
+    /// part filled, as floats at its own size.
+    static func infer(_ model: MLModel, picture: CGImage, hole: [UInt8], context: CIContext, space: CGColorSpace) throws -> [Float] {
+        let cw = picture.width, ch = picture.height
+        let sx = Double(side) / Double(cw), sy = Double(side) / Double(ch)
+        let toModel = CGAffineTransform(scaleX: sx, y: sy)
+        let square = CGRect(x: 0, y: 0, width: side, height: side)
+        let small = CIImage(cgImage: picture).transformed(by: toModel).cropped(to: square)
+        // The mask at the network's size, a little wider (scaling would otherwise leave a soft rim of the thing).
+        let holeSmall = ciMask(hole, width: cw, height: ch).transformed(by: toModel).cropped(to: square)
+            .applyingFilter("CIMorphologyMaximum", parameters: [kCIInputRadiusKey: 2]).cropped(to: square)
+        guard let pcg = context.createCGImage(small, from: square, format: .RGBA8, colorSpace: space),
+              let mcg = context.createCGImage(holeSmall, from: square, format: .L8, colorSpace: CGColorSpaceCreateDeviceGray()) else { throw Failure.run }
+        let inputs = model.modelDescription.inputDescriptionsByName
+        guard let ic = inputs["image"]?.imageConstraint, let mc = inputs["mask"]?.imageConstraint,
+              let features = try? MLDictionaryFeatureProvider(dictionary: [
+                "image": MLFeatureValue(cgImage: pcg, constraint: ic, options: nil),
+                "mask": MLFeatureValue(cgImage: binary(mcg) ?? mcg, constraint: mc, options: nil)]),
+              let result = try? model.prediction(from: features),
+              let buffer = result.featureValue(for: "output")?.imageBufferValue else { throw Failure.run }
+        // Back to the part's size (Lanczos: as sharp as an enlargement gets).
+        let back = CIImage(cvPixelBuffer: buffer)
+            .applyingFilter("CILanczosScaleTransform", parameters: [kCIInputScaleKey: 1 / sy, kCIInputAspectRatioKey: sy / sx])
+        let placed = back.transformed(by: CGAffineTransform(translationX: -back.extent.minX, y: -back.extent.minY))
+            .clampedToExtent().cropped(to: CGRect(x: 0, y: 0, width: cw, height: ch))
+        guard let fcg = context.createCGImage(placed, from: CGRect(x: 0, y: 0, width: cw, height: ch), format: .RGBA8, colorSpace: space) else { throw Failure.run }
+        return PixelBuffer(fcg, space: space).rgb()
+    }
+
+    /// A picture as bytes (RGBA, row 0 at the top) in its own colour space, to change parts of it in place.
+    struct PixelBuffer {
+        let width: Int, height: Int, space: CGColorSpace
+        var bytes: [UInt8]
+        init(_ cg: CGImage, space: CGColorSpace) {
+            width = cg.width; height = cg.height; self.space = space
+            bytes = [UInt8](repeating: 0, count: width * height * 4)
+            let (w, h) = (width, height)
+            bytes.withUnsafeMutableBytes { b in
+                if let ctx = CGContext(data: b.baseAddress, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w * 4, space: space,
+                                       bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue) {
+                    ctx.draw(cg, in: CGRect(x: 0, y: 0, width: w, height: h))
+                }
+            }
+        }
+        func rgb(x: Int = 0, y: Int = 0, width cw: Int? = nil, height ch: Int? = nil) -> [Float] {
+            let cw = cw ?? width, ch = ch ?? height
+            var out = [Float](repeating: 0, count: cw * ch * 3)
+            for yy in 0..<ch { for xx in 0..<cw {
+                let s = ((y + yy) * width + x + xx) * 4, d = (yy * cw + xx) * 3
+                out[d] = Float(bytes[s]); out[d + 1] = Float(bytes[s + 1]); out[d + 2] = Float(bytes[s + 2])
+            } }
+            return out
+        }
+        mutating func setRGB(_ v: [Float], x: Int, y: Int, width cw: Int, height ch: Int) {
+            for yy in 0..<ch { for xx in 0..<cw {
+                let d = ((y + yy) * width + x + xx) * 4, s = (yy * cw + xx) * 3
+                for c in 0..<3 { bytes[d + c] = UInt8(max(0, min(255, v[s + c].rounded()))) }
+            } }
+        }
+        func image(x: Int, y: Int, width cw: Int, height ch: Int) -> CGImage? {
+            var part = [UInt8](repeating: 255, count: cw * ch * 4)
+            for yy in 0..<ch {
+                let s = ((y + yy) * width + x) * 4
+                part.replaceSubrange((yy * cw * 4)..<((yy + 1) * cw * 4), with: bytes[s..<(s + cw * 4)])
+            }
+            guard let provider = CGDataProvider(data: Data(part) as CFData) else { return nil }
+            return CGImage(width: cw, height: ch, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: cw * 4, space: space,
+                           bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.noneSkipLast.rawValue), provider: provider, decode: nil,
+                           shouldInterpolate: false, intent: .defaultIntent)
+        }
     }
 
     /// The mask as a grey picture (white = fill) in Core Image's coordinates.
