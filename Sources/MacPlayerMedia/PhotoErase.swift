@@ -50,6 +50,14 @@ public enum PhotoErase {
     /// person melts into a wide soft rim the selection does not take, and a rim left behind is drawn back in as a ghost.
     nonisolated(unsafe) public static var pickGrowBySize = Double(ProcessInfo.processInfo.environment["MACPLAYER_PICK_GROW"] ?? "") ?? 0.06
 
+    /// Unmarked islands enclosed by picked things, up to this share of the short side squared, are removed too.
+    nonisolated(unsafe) public static var holeShare = Double(ProcessInfo.processInfo.environment["MACPLAYER_HOLE_SHARE"] ?? "") ?? 0.02
+    /// How far (× the small growth) a picked thing to keep gives way to a removed thing it touches.
+    nonisolated(unsafe) public static var keepShrink = Double(ProcessInfo.processInfo.environment["MACPLAYER_KEEP_SHRINK"] ?? "") ?? 1.6
+    /// ...and this far where the removed thing lies on the kept one (inside its outline closed by `keepCloseShare` of the short side).
+    nonisolated(unsafe) public static var keepShrinkOver = Double(ProcessInfo.processInfo.environment["MACPLAYER_KEEP_SHRINK_OVER"] ?? "") ?? 12
+    static let keepCloseShare = 0.04
+
     /// The painted part of one step at this picture's size, grown a little (strokes only).
     public static func mask(_ step: EraseStep, width: Int, height: Int) -> [UInt8] {
         let grow = max(2, Int((Double(min(width, height)) * growShare).rounded()))
@@ -61,7 +69,8 @@ public enum PhotoErase {
     public static func masks(_ step: EraseStep, on cg: CGImage, key: String) throws -> (fill: [UInt8], keep: [UInt8]?) {
         let w = cg.width, h = cg.height
         var fill = mask(step, width: w, height: h)
-        var keep: [UInt8]? = step.keepStrokes.isEmpty ? nil : EraseMask.rasterize(step.keepStrokes, width: w, height: h)
+        let painted: [UInt8]? = step.keepStrokes.isEmpty ? nil : EraseMask.rasterize(step.keepStrokes, width: w, height: h)
+        var keep = painted
         if !step.picks.isEmpty {
             try ObjectSelector.shared.prepare(cg, key: key)
             func select(_ pick: ErasePick) throws -> [UInt8] {
@@ -72,12 +81,38 @@ public enum PhotoErase {
                 if keep == nil { keep = m } else { for i in 0..<m.count where m[i] != 0 { keep![i] = 1 } }
             }
             let base = max(2, Int((Double(min(w, h)) * pickGrowShare).rounded()))
+            var removed = [UInt8](repeating: 0, count: w * h)
             for pick in step.picks where !pick.keep && !pick.clicks.isEmpty {
                 let m = try select(pick)
+                for i in 0..<m.count where m[i] != 0 { removed[i] = 1 }
                 let area = m.reduce(0) { $0 + Int($1) }
                 let grow = max(base, Int((Double(area).squareRoot() * pickGrowBySize).rounded()))
                 let g = EraseMask.dilate(m, width: w, height: h, by: grow)
                 for i in 0..<g.count where g[i] != 0 { fill[i] = 1 }
+            }
+            // Slivers between picked things (hair between two people) are removed with them; what is kept still wins below.
+            let hole = Int(Double(min(w, h)) * holeShare)
+            fill = EraseMask.fillingSmallHoles(fill, width: w, height: h, maxArea: hole * hole)
+            // A picked thing to keep gives up a few pixels where it meets a thing removed: the two selections meet softly, and the
+            // removed thing's rim and shadow on it (a thumb pressed into a sleeve) stayed as a dark line. What is painted to keep
+            // is kept exactly.
+            let shrink = Int((Double(base) * keepShrink).rounded())
+            if shrink > 0, let kept = keep {
+                var near = EraseMask.dilate(removed, width: w, height: h, by: shrink)
+                // Where the removed thing lies ON the kept one (a hand on a sleeve: inside the kept thing's closed outline), it
+                // shades it well past its rim; that shade stayed as a dark patch with a hard edge against the fill. There the
+                // kept thing gives way further and is drawn on. Where the two only meet at their outlines, it does not: drawn
+                // on there, a sleeve ran on as a red streak.
+                let wide = Int((Double(base) * keepShrinkOver).rounded())
+                if wide > shrink {
+                    let c = max(8, Int(Double(min(w, h)) * keepCloseShare))
+                    let grown = EraseMask.dilate(kept, width: w, height: h, by: c)
+                    let outside = EraseMask.dilate(grown.map { $0 == 0 ? 1 : 0 }, width: w, height: h, by: c)
+                    let over = removed.indices.map { UInt8(removed[$0] != 0 && outside[$0] == 0 ? 1 : 0) }
+                    let far = EraseMask.dilate(over, width: w, height: h, by: wide)
+                    for i in 0..<far.count where far[i] != 0 { near[i] = 1 }
+                }
+                for i in 0..<near.count where near[i] != 0 && painted?[i] ?? 0 == 0 { keep![i] = 0 }
             }
         }
         if let keep { for i in 0..<fill.count where keep[i] != 0 { fill[i] = 0 } }
@@ -207,8 +242,12 @@ public enum PhotoErase {
     }
 
     /// A key for a finished picture: the photo file (path, size, date) and the steps.
+    /// Names how pictures are filled: changed whenever the result of the same marks changes, so a finished picture kept from an
+    /// older version is not shown again (0.25.2: 0.25.1's fills came back after an update, unchanged).
+    static let method = "fill-0.25.2-r7"
+
     public static func cacheKey(path: String, size: Int64, modified: Date, steps: [EraseStep]) -> String {
         let body = (try? stableEncoder.encode(steps)).map { String(decoding: $0, as: UTF8.self) } ?? ""
-        return "\(path)|\(size)|\(modified.timeIntervalSince1970)|\(body)"
+        return "\(method)|\(path)|\(size)|\(modified.timeIntervalSince1970)|\(body)"
     }
 }

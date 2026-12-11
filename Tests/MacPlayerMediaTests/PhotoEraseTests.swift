@@ -87,6 +87,8 @@ import MacPlayerCore
         let keys = Set((0..<50).map { _ in PhotoErase.cacheKey(path: "/p.jpg", size: 1, modified: Date(timeIntervalSince1970: 5), steps: steps) })
         #expect(keys.count == 1, "preview and save must find the same finished picture: \(keys.count) different keys")
         #expect(Set((0..<50).map { _ in PhotoErase.stepKey("k", steps[...]) }).count == 1)
+        // A finished picture is named with how it was filled: after an update, the same marks are filled anew.
+        #expect(keys.first!.hasPrefix(PhotoErase.method + "|"))
     }
 
     @Test func whatIsMarkedToKeepNeverChanges() throws {

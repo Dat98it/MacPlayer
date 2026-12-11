@@ -1429,6 +1429,27 @@ Ghi nhận thêm: chữ luôn được vẽ trên mọi ảnh/lớp (thứ tự 
 **Kiểm thử trên cửa sổ thật** (bản debug, `--sandbox`, danh sách thử): 373 điểm và 300 điểm — đủ 5 nút, cân giữa; 260 điểm — `⏮ ⏸ ⏭`; bấm ⏭/⏮ qua cửa sổ nổi vẫn chuyển đúng video. Ảnh chụp ở 373 và 300. Toàn bộ test qua.
 
 
+## Bản 0.25.2 — Xoá vật thể liền mạch trên cả 4 ảnh mẫu (11/12/2026)
+
+**Yêu cầu:** sửa nốt các mục "Còn lại" của 0.25.1 (tay áo bé ở 9676 bị tay người lớn che vẽ lại còn mềm; cái quạt ở 9656), rồi sửa đến khi cả 4 ảnh sau khi xoá đều hoàn hảo. Giữ nguyên ảnh gốc.
+
+**Nguyên nhân và cách sửa (soi từng vùng ở tỉ lệ 1:1, so với ảnh gốc):**
+- **Công cụ thử khác app:** công cụ dòng lệnh giải mã ảnh khác app (lệch ~30 dB PSNR), nên tinh chỉnh trước đó không khớp với app. Nay giải mã giống hệt app (48,5 dB so với ảnh app lưu ra, khác biệt chỉ do nén JPEG).
+- **Kết quả cũ hiện lại trong app:** bộ nhớ đệm ảnh đã xoá sống qua các bản cập nhật, nên app mới vẫn hiện chỗ lấp của bản cũ. Tên đệm nay có mã phiên bản cách lấp (đổi mỗi khi kết quả đổi).
+- **Chấm sáng trên tay áo 9676:** cả ảnh 24 MP bị gộp làm một vùng (người bên trái + tay bên phải), mô hình vẽ ở 800 điểm rồi phóng ×7. Nay chỉ gộp các nhóm gần nhau khi vùng chung không lớn hơn 1,5 lần; nhóm xa nhau được lấp riêng, nhỏ trước. (Tách hẳn mọi nhóm thì ở 9645 chiếc giày cạnh cánh tay thiếu ngữ cảnh, thành vệt tối.)
+- **Tay áo bị bàn tay đè (9676):** bóng của bàn tay trên tay áo nằm trong vùng giữ, thành mảng tối cạnh cứng cạnh chỗ vẽ lại. Nay ở nơi vật xoá đè lên vật giữ, vùng giữ nhường rộng hơn (12 × mức thường) để mô hình vẽ lại cả phần bóng, kèm vân len lấy từ vật giữ và màu khớp vùng giữ. Mức rộng này chỉ áp ở chỗ bị đè: áp mọi nơi (đã thử 5 ×) làm vệt đỏ dọc tay áo quay lại ở 9645, 9656.
+- **Mảng hồng cạnh bàn tay bé (9656):** dải giữ được che khỏi mắt mô hình rộng 3 % (trước 1,5 %).
+- **Nền xoá phông loang lổ, đốm màu (9676, 9656):** nét vẽ 800 điểm bị phóng to thành mảng loang. Bước mới hạ chi tiết thô của chỗ lấp (độ sáng và màu tách riêng) xuống đúng mức của ảnh thật quanh đó; chỗ có vân thật (len, chậu gốm, sàn đá) giữ nguyên.
+- **Chấm đen giữa hai người (9676):** một sợi tóc kẹt giữa hai vùng chọn. Khe nhỏ bị vùng xoá bao quanh nay được xoá cùng.
+- **Còn sót do đánh dấu (không phải lỗi thuật toán):** chân người lớn sau đệm ghế (9676, một cú bấm), mảng tóc người lớn ở mép phải (9656, một cú bấm và một nét cọ), bóng chiếc giày trên sàn (9645, một nét cọ), cái quạt (9656, bấm chọn và 4 chấm cọ). Hướng dẫn có thêm mẹo tô bóng bằng cọ.
+- **Đã thử và bỏ:** tự lấy bóng tối sát vật được chọn: lấy nhầm cả chân chậu tối giữa cánh tay và sàn (9645 mất chậu); lần lấp thứ hai ở vùng hẹp; vân len mọi nơi.
+
+**Kiểm chứng trên app thật** (bản debug biên dịch tối ưu, `--sandbox`, bấm chọn/giữ và tô cọ qua lớp đánh dấu, Xoá, lưu qua đường Xuất): cả 4 ảnh sạch sau một lần Xoá, xoá thật (8–20 s, không lấy đệm cũ), ảnh lưu ra khớp công cụ thử 44–48 dB (lệch do nén JPEG). Soi 1:1 từng vùng đã xoá: tay áo 9676 liền vân, không mảng tối; nền bokeh mịn; khung cửa sổ sau cái quạt liền; sàn dưới chiếc giày sạch. Mã băm 4 ảnh gốc trước/sau khớp. Kết quả: `…/Ảnh có vật thể bị thừa dùng cho MacPlayer test/Kết quả xoá vật thể - MacPlayer 0.25.2/` (thư mục mới).
+
+**Kiểm thử:** Core thêm `aSmallGapEnclosedByTheMaskIsFilledAndALargeOneOrOneAtTheEdgeIsNot`, `blotchesTheNetworkPaintedOverASmoothBackgroundAreCalmedAndItsShadeKept` (đã xác nhận hỏng khi tắt bước làm dịu), `aHoleInsideAKeptTextureGetsThatTexture`, `aFillInsideAKeptThingTakesItsColourOnlyWhenOfItsHue`; Media kiểm tên đệm có mã phiên bản. Core 537 qua, Media 279 qua, nhóm mô hình 14 qua, bản dịch 0 thiếu.
+
+**Còn lại / chưa làm được:** phần nền lớn được vẽ lại trên ảnh 24 MP vẫn do mô hình đoán (ở 1:1 mềm hơn ảnh thật một chút, nhưng không còn loang hay đốm màu); bóng của vật phải tự tô bằng cọ (tự nhận bóng đã thử và bỏ vì lấy nhầm vật tối).
+
 ## Bản 0.25.1 — Xoá vật thể sạch hơn, chỗ lấp tự nhiên hơn (11/12/2026)
 
 **Yêu cầu:** xoá nốt mảng tối còn sót ở ảnh 9676; thử thật kỹ trên 4 ảnh mẫu đến khi chỉnh chu toàn bộ. Giữ nguyên ảnh gốc.

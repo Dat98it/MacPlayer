@@ -224,6 +224,27 @@ save, an Advanced disclosure; buttons pinned at the bottom. Export sizes limit t
 `screencapture -l <n>` (a sheet does not draw into `cacheDisplay`).
 **0.14.1** The library's Text tab shows one group at a time (`TextLibrarySection`: Styles / Presets / Shapes / Stickers, own tab buttons that
 share the panel's width — a `.segmented` Picker asked for more width than the panel and pushed the column out; `MACPLAYER_TEXT_SECTION` for snapshots).
+**0.25.2 Covered parts of kept things, cleaner fills.** `PhotoErase.masks`: a picked keep gives up `keepShrink` 1.6 × the small
+growth where it meets a removed thing's raw SAM mask, and `keepShrinkOver` 12 × where the removed thing lies ON it (removed ∧ the keep
+closed by `keepCloseShare` 4 % of the short side): a hand on a sleeve shades it well past the hand, and that shade stayed as a dark patch
+with a hard edge; 12 × only there, because 5 × everywhere brought back red streaks along sleeves that merely border an arm. Painted keep
+strokes stay exact. `EraseMask.fillingSmallHoles` adds unmarked islands ≤ (`holeShare` 2 % of the short side)² enclosed by the fill (a
+strand of hair between two picked people stayed as a dark speck). `LaMaInpainter`: `keepBand` 3 % (was 1.5 %; a pink blob beside a
+kept hand in 9656); the band is hidden only next to hole parts OUTSIDE the kept thing (`keepClose`). `crops`: groups whose marks overlap
+are one; groups whose crops overlap are merged only when the joint crop is ≤ `mergeGrowth` 1.5 × the larger one (else filled apart, small
+first, each seeing the others' marks as hole and the earlier ones filled): one crop of a whole 24 MP photo was enlarged ×7 and left a
+bright spot on 9676's sleeve, while fully separate crops lost context for a foot next to an arm (dark smudge). `FillFinish`: `calm`
+(step 0b) turns the fill's detail below `calmBand` 6 × the enlargement DOWN to the photo's own amount nearby (masked blur over
+`calmReach` 8 × that), luma and colour separately (LaMa's 800-px brush marks became painted blotches and colour specks over bokeh);
+`matchKept` (step 0, hole inside a keep: coarse colour from the keep, per-pixel hue gate `keptHue` 0.2); a texture `addDetail` pass
+(band-pass between grain radius and 2 × enlargement, `textureCap` 24, sources keep only, targets within `textureReach` 50 × enlargement).
+Tried and dropped: an automatic shadow grab next to picked things (dark pixels within reach bounded by light ones): it also took a dark
+pot base between an arm and the floor; shadows are painted with the brush instead. A second LaMa pass in a closer crop (dark void);
+texture band everywhere (shards in bokeh); shifted/wider crop for 9656's fan (same). The probe decodes with `PhotoErase.original` like
+the app (CGImageSource decoding differed by 30 dB PSNR, so earlier probe tuning did not carry over). In-app checks: build the debug app
+with `swift build --build-path <dir> -Xswiftc -O` (plain debug took 632 s for 9676 and the save timed out).
+`PhotoErase.cacheKey` starts with `method` ("fill-0.25.2-r7"): BUMP IT whenever the same marks give a different picture — the
+`macplayer-erased` cache survives updates, so 0.25.1's fills were shown again by the 0.25.2 debug app (found in the in-app check).
 **0.25.1 Cleaner removals.** `PhotoErase.masks`: keep picks first; a remove pick is grown by max(0.5 % of short side, √area ×
 `pickGrowBySize` 0.06, env `MACPLAYER_PICK_GROW`) — a blurred person's soft rim is not in the SAM mask and was drawn back as a ghost; then
 − keep. `LaMaInpainter`: keep pixels within `keepBand` (1.5 % of short side, env `MACPLAYER_KEEP_BAND`) of the hole are hidden from the network

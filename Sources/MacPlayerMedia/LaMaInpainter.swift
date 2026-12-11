@@ -25,7 +25,10 @@ public enum LaMaInpainter {
     nonisolated(unsafe) static var contextScale = Double(ProcessInfo.processInfo.environment["MACPLAYER_LAMA_CONTEXT"] ?? "") ?? 1.3
 
     /// How wide a band of what is kept is hidden from the network next to a hole, as a share of the photo's shorter side.
-    nonisolated(unsafe) static var keepBand = Double(ProcessInfo.processInfo.environment["MACPLAYER_KEEP_BAND"] ?? "") ?? 0.015
+    nonisolated(unsafe) static var keepBand = Double(ProcessInfo.processInfo.environment["MACPLAYER_KEEP_BAND"] ?? "") ?? 0.03
+
+    /// How far a kept thing's outline is closed to tell a hole inside it from one outside it (share of the shorter side).
+    nonisolated(unsafe) static var keepClose = Double(ProcessInfo.processInfo.environment["MACPLAYER_KEEP_CLOSE"] ?? "") ?? 0.04
 
     /// The app ships a compiled model; tests and development builds may compile the fetched package.
     public static func modelLocation() throws -> URL {
@@ -58,10 +61,16 @@ public enum LaMaInpainter {
     }
 
     /// One area to fill: where it is cut from the photo (pixels, row 0 at the top).
-    struct Crop: Equatable { var x: Int, y: Int, width: Int, height: Int }
+    struct Crop: Equatable {
+        var x: Int, y: Int, width: Int, height: Int
+        /// The group of marked pixels it fills (a box: x0, y0, x1, y1); the rest of the part is only looked at.
+        var group: [Int] = []
+    }
 
     /// The groups of painted pixels, each with the part of the photo it is filled from: the painted area and as much again
     /// around it (at least 512 pixels across), square when the photo allows. Groups whose parts overlap are done together.
+    /// Two groups whose parts overlap are filled together when the part for both is at most this much longer.
+    nonisolated(unsafe) static var mergeGrowth = Double(ProcessInfo.processInfo.environment["MACPLAYER_MERGE_GROWTH"] ?? "") ?? 1.5
     static func crops(mask: [UInt8], width w: Int, height h: Int) -> [Crop] {
         // Groups on a coarse grid (cells of 8 pixels), so finding them is quick on a large photo.
         let cell = 8, gw = (w + cell - 1) / cell, gh = (h + cell - 1) / cell
@@ -92,21 +101,30 @@ public enum LaMaInpainter {
             let cw = min(w, max(side, bw + 32)), ch = min(h, max(side, bh + 32))
             let cx = (b.0 + b.2) / 2, cy = (b.1 + b.3) / 2
             let x = min(max(0, cx - cw / 2), w - cw), y = min(max(0, cy - ch / 2), h - ch)
-            return Crop(x: x, y: y, width: cw, height: ch)
+            return Crop(x: x, y: y, width: cw, height: ch, group: [b.0, b.1, b.2, b.3])
         }
-        var out = boxes.map(crop)
-        // Merge crops that overlap (filling one would change the other's surroundings).
+        // Groups whose marked areas overlap are one; so are groups whose parts overlap when together they need a part not much
+        // bigger (an arm and its foot: filled apart, the foot's small part saw too little and left a dark smudge). Others stay
+        // apart (0.25.2) and are filled one after another, each seeing the ones before filled: merged, a person on the left and
+        // an arm on the right of a 24-megapixel photo became one part of all of it, filled at 800 pixels and enlarged seven times.
         var merged = true
         while merged {
             merged = false
-            outer: for i in 0..<out.count { for j in (i + 1)..<out.count {
-                let a = out[i], b = out[j]
-                if a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height {
-                    out[i] = crop(for: (min(a.x, b.x), min(a.y, b.y), max(a.x + a.width, b.x + b.width), max(a.y + a.height, b.y + b.height)))
-                    out.remove(at: j); merged = true; break outer
+            outer: for i in 0..<boxes.count { for j in (i + 1)..<boxes.count {
+                let a = boxes[i], b = boxes[j]
+                let u = (min(a.0, b.0), min(a.1, b.1), max(a.2, b.2), max(a.3, b.3))
+                let ca = crop(for: a), cb = crop(for: b), cu = crop(for: u)
+                let marksMeet = a.0 < b.2 && b.0 < a.2 && a.1 < b.3 && b.1 < a.3
+                let looksMeet = ca.x < cb.x + cb.width && cb.x < ca.x + ca.width && ca.y < cb.y + cb.height && cb.y < ca.y + ca.height
+                let small = Double(max(cu.width, cu.height)) <= mergeGrowth * Double(max(ca.width, ca.height, cb.width, cb.height))
+                if marksMeet || (looksMeet && small) {
+                    boxes[i] = u
+                    boxes.remove(at: j); merged = true; break outer
                 }
             } }
         }
+        // Small ones first: a large one then sees them filled round it.
+        let out = boxes.sorted { ($0.2 - $0.0) * ($0.3 - $0.1) < ($1.2 - $1.0) * ($1.3 - $1.1) }.map(crop)
         return out
     }
 
@@ -120,31 +138,52 @@ public enum LaMaInpainter {
         let context = CIContext(options: [.workingColorSpace: NSNull(), .outputColorSpace: NSNull()])
         let space = cg.colorSpace?.model == .rgb ? cg.colorSpace! : CGColorSpace(name: CGColorSpace.sRGB)!
         var photo = PixelBuffer(cg, space: space)
-        for (k, r) in regions.enumerated() {
-            if let progress, !progress(Double(k) / Double(regions.count)) { break }
+        func fillRegion(_ r: Crop, hole mask: [UInt8]) throws {
             guard let cropCG = photo.image(x: r.x, y: r.y, width: r.width, height: r.height) else { throw Failure.run }
             let original = photo.rgb(x: r.x, y: r.y, width: r.width, height: r.height)
             var holeCrop = [UInt8](repeating: 0, count: r.width * r.height)
+            // Marked pixels of other groups are unknown to the network here too (a person next to the one being filled would be
+            // drawn back in), but they are filled by their own part, later, with this one's fill round them.
+            var later = [UInt8](repeating: 0, count: r.width * r.height)
             var keepCrop: [UInt8]? = keep == nil ? nil : [UInt8](repeating: 0, count: r.width * r.height)
             for y in 0..<r.height {
                 let src = (r.y + y) * w + r.x, dst = y * r.width
+                let gy = r.y + y, inGroupRow = r.group.isEmpty || (gy >= r.group[1] && gy < r.group[3])
                 for x in 0..<r.width {
+                    let gx = r.x + x
                     holeCrop[dst + x] = mask[src + x]
+                    if mask[src + x] != 0 && !(inGroupRow && (r.group.isEmpty || (gx >= r.group[0] && gx < r.group[2]))) { later[dst + x] = 1 }
                     if let keep { keepCrop![dst + x] = keep[src + x] }
                 }
             }
-            // What is kept next to the hole is hidden from the network in a thin band: seeing the very edge of a kept sleeve, it
-            // drew the sleeve on into the hole; not seeing it, it places that edge itself, and the kept pixels go back as they were.
+            // What is kept next to a hole outside it is hidden from the network in a thin band: seeing the very edge of a kept
+            // sleeve, it drew the sleeve on into the background; not seeing it, it places that edge itself, and the kept pixels go
+            // back as they were. Where the hole is inside the kept thing (a hand on a sleeve: inside its outline closed), the
+            // network does see it all round, or the sleeve came back as a smooth patch with a hard rim.
             var modelHole = holeCrop
-            if let kc = keepCrop {
-                let band = EraseMask.dilate(holeCrop, width: r.width, height: r.height, by: max(4, Int(Double(min(w, h)) * keepBand)))
+            var holeInside: [UInt8]?
+            if let kc = keepCrop, kc.contains(where: { $0 != 0 }) {
+                let cw = r.width, ch = r.height
+                let close = max(8, Int(Double(min(w, h)) * keepClose))
+                let grown = EraseMask.dilate(kc, width: cw, height: ch, by: close)
+                let outside = EraseMask.dilate(grown.map { $0 == 0 ? 1 : 0 }, width: cw, height: ch, by: close)
+                var holeOutside = holeCrop
+                for i in 0..<holeOutside.count where outside[i] == 0 { holeOutside[i] = 0 }
+                holeInside = holeCrop.indices.map { holeCrop[$0] != 0 && outside[$0] == 0 ? 1 : 0 }
+                let band = EraseMask.dilate(holeOutside, width: cw, height: ch, by: max(4, Int(Double(min(w, h)) * keepBand)))
                 for i in 0..<modelHole.count where kc[i] != 0 && band[i] != 0 { modelHole[i] = 1 }
             }
             let filled = try infer(model, picture: cropCG, hole: modelHole, context: context, space: space)
             let upscale = Double(max(r.width, r.height)) / Double(side)
-            let finished = FillFinish.finish(fill: filled, original: original, hole: holeCrop, keep: keepCrop,
+            let finished = FillFinish.finish(fill: filled, original: original, hole: holeCrop, keep: keepCrop, inside: holeInside,
                                              width: r.width, height: r.height, upscale: upscale)
-            photo.setRGB(finished, x: r.x, y: r.y, width: r.width, height: r.height)
+            var result = finished
+            for i in 0..<later.count where later[i] != 0 { for c in 0..<3 { result[i * 3 + c] = original[i * 3 + c] } }
+            photo.setRGB(result, x: r.x, y: r.y, width: r.width, height: r.height)
+        }
+        for (k, r) in regions.enumerated() {
+            if let progress, !progress(Double(k) / Double(regions.count)) { break }
+            try fillRegion(r, hole: mask)
         }
         _ = progress?(1)
         guard let done = photo.image(x: 0, y: 0, width: w, height: h) else { throw Failure.run }

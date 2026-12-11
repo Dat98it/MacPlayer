@@ -132,6 +132,30 @@ public enum EraseMask {
         return m
     }
 
+    /// The mask with every unmarked island of at most `maxArea` pixels that the mask encloses marked too. Two picked things
+    /// that meet leave a sliver between their selections (a strand of hair between two people), and the fill around it
+    /// kept it as a dark speck.
+    public static func fillingSmallHoles(_ m: [UInt8], width w: Int, height h: Int, maxArea: Int) -> [UInt8] {
+        var out = m, seen = [Bool](repeating: false, count: w * h), stack: [Int] = [], island: [Int] = []
+        for start in 0..<(w * h) where m[start] == 0 && !seen[start] {
+            seen[start] = true; stack = [start]; island.removeAll(keepingCapacity: true)
+            var touchesEdge = false
+            while let i = stack.popLast() {
+                if island.count <= maxArea { island.append(i) }
+                let x = i % w, y = i / w
+                if x == 0 || y == 0 || x == w - 1 || y == h - 1 { touchesEdge = true }
+                for (dx, dy) in [(-1, 0), (1, 0), (0, -1), (0, 1)] {
+                    let nx = x + dx, ny = y + dy
+                    guard nx >= 0, ny >= 0, nx < w, ny < h else { continue }
+                    let j = ny * w + nx
+                    if m[j] == 0 && !seen[j] { seen[j] = true; stack.append(j) }
+                }
+            }
+            if !touchesEdge && island.count <= maxArea { for i in island { out[i] = 1 } }
+        }
+        return out
+    }
+
     /// The mask grown by `r` pixels every way (a square reach, two quick passes).
     public static func dilate(_ m: [UInt8], width w: Int, height h: Int, by r: Int) -> [UInt8] {
         guard r > 0 else { return m }

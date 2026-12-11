@@ -43,9 +43,8 @@ func run() async throws {
         guard args.count >= 5 else { fail("erase <photo> <new-output.png> <strokes> [mask-picture.png]") }
         let src = URL(fileURLWithPath: args[2]), out = URL(fileURLWithPath: args[3])
         guard !FileManager.default.fileExists(atPath: out.path) else { fail("will not write over \(out.path)") }
-        guard let isrc = CGImageSourceCreateWithURL(src as CFURL, nil),
-              let cg = CGImageSourceCreateThumbnailAtIndex(isrc, 0, [kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceCreateThumbnailWithTransform: true,
-                                                                       kCGImageSourceThumbnailMaxPixelSize: 100_000] as CFDictionary) else { fail("cannot read \(src.path)") }
+        // Read exactly as the app reads it (its pixels differ a little from a plain decode, and so do the selections and fills).
+        guard let cg = try? PhotoErase.original(src) else { fail("cannot read \(src.path)") }
         let steps = EraseStep.parse(args[4])
         let key = PhotoErase.photoKey(src)
         if args.count > 5 {

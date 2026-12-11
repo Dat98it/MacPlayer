@@ -538,10 +538,11 @@ Dùng để chỉnh một ảnh (kể cả ảnh động) với chữ và logo.
      - Vùng đỏ lấn sang thứ không phải: **⌥-bấm** (giữ Option) vào phần chọn nhầm để bớt nó đi.
      - Muốn xoá thêm một vật khác: **⇧-bấm** (giữ Shift) vào nó, hoặc bấm nút **Chọn vật thể khác** rồi bấm.
   3. **Giữ lại** thứ quan trọng nằm sát vật cần xoá (em bé được bàn tay người lớn đỡ): chọn **Giữ lại** rồi bấm vào em bé, vùng đó tô xanh. Vùng xanh **không bao giờ bị thay đổi**, kể cả khi vùng xoá lấn sang.
-  4. Thứ khó bấm chọn (chữ watermark rất mờ, vệt bẩn) thì chuyển sang **Tô bằng cọ** và tô lên nó, tô lấn ra ngoài mép một chút. Cọ cũng dùng được với **Giữ lại**.
-  5. Bấm **Xoá** (hoặc Return). App lấp chỗ đó bằng nền xung quanh (mô hình AI LaMa) và thêm lại hạt mịn lấy từ chính ảnh, vừa đúng độ chi tiết của vùng xung quanh: nền xoá phông vẫn mịn, nền sắc nét có hạt, chỗ lấp không bị nhoè hay loang lổ. Vật lớn (người) được xoá rộng ra theo kích thước của nó để không sót viền mờ. Vài giây, ngay trên máy, không dùng mạng.
+  4. Thứ khó bấm chọn (chữ watermark rất mờ, vệt bẩn, mẩu vật lấp ló sau cành cây) thì chuyển sang **Tô bằng cọ** và tô lên nó, tô lấn ra ngoài mép một chút. Bấm chọn và tô có thể dùng cùng nhau trong một lần xoá. Cọ cũng dùng được với **Giữ lại**.
+  5. Bấm **Xoá** (hoặc Return). App lấp chỗ đó bằng nền xung quanh (mô hình AI LaMa) và thêm lại hạt mịn lấy từ chính ảnh, vừa đúng độ chi tiết của vùng xung quanh: nền xoá phông vẫn mịn, nền sắc nét có hạt, chỗ lấp không bị nhoè hay loang lổ. Vật lớn (người) được xoá rộng ra theo kích thước của nó để không sót viền mờ. Nếu vật cần xoá đè lên vật cần giữ (bàn tay nắm tay áo bé), phần bị che được vẽ lại theo đúng vân của vật giữ. Vài giây, ngay trên máy, không dùng mạng.
   6. Nút ↩︎ bỏ lần bấm/nét tô cuối; **Bỏ đánh dấu** bỏ hết. Còn sót thì đánh dấu tiếp và bấm **Xoá** lần nữa. Mỗi lần xoá là một bước **Hoàn tác** (⌘Z); **Khôi phục ảnh gốc** bỏ hết các lần xoá.
   7. Lưu kết quả bằng **Xuất** như mọi chỉnh sửa khác. Ảnh gốc không bao giờ bị thay đổi.
+  Mẹo: **bóng** của vật (bóng chiếc giày trên sàn) không thuộc vật nên app không tự chọn; tô thêm lên bóng bằng **Tô bằng cọ** trong cùng lần xoá. Mảng tóc hay mẩu người còn sót ngoài vùng đỏ cũng ⇧-bấm hoặc tô thêm như vậy.
   Mẹo: lần bấm đầu trên một ảnh mất vài giây (app "nhìn" ảnh một lần), các lần bấm sau gần như tức thì. Nền càng đơn giản, kết quả càng tự nhiên; chỗ vật thể che mất một phần người cần giữ (bàn tay nắm tay áo) thì app phải tự vẽ lại phần đó, nên xem kỹ chỗ này. Chỉ dùng cho ảnh tĩnh.
 - **Đổi ảnh…** giữ nguyên màu, hiệu ứng, chữ, logo.
 - **Lưu:** JPEG, PNG, HEIC, TIFF (ảnh động: GIF hoặc PNG động), chất lượng, giới hạn cạnh dài, tuỳ chọn **bỏ thông tin nơi chụp** và thông tin máy ảnh. Luôn lưu thành ảnh mới.
