@@ -1433,7 +1433,7 @@ Ghi nhận thêm: chữ luôn được vẽ trên mọi ảnh/lớp (thứ tự 
 
 **Người bảo trì yêu cầu:** bỏ toàn bộ chức năng xoá vật thể vì không còn cần.
 
-**Đã làm:** hoàn tác bốn commit 0.24.0, 0.25.0, 0.25.1, 0.25.2 (`git revert`, không viết lại lịch sử). Mã nguồn, mô hình, script, tài liệu giống bản 0.23.7; chỉ đổi số phiên bản lên 0.25.3 (build 69) để là bản mới nhất. Các tag và release v0.24.0–v0.25.2 vẫn còn trên GitHub.
+**Đã làm:** hoàn tác bốn commit 0.24.0, 0.25.0, 0.25.1, 0.25.2 (`git revert`, không viết lại lịch sử). Mã nguồn, mô hình, script, tài liệu giống bản 0.23.7; chỉ đổi số phiên bản lên 0.25.3 (build 69) để là bản mới nhất. Các tag và release v0.24.0–v0.25.2 đã bị xoá trên GitHub; bốn commit vẫn nằm trong lịch sử `main` (`6a9b765`, `688119b`, `a7b7df7`, `a008b01`).
 
 **Kiểm thử:** `Scripts/test.sh` đạt cả 812 test (279 + 525 + 8); build release thành công.
 

@@ -224,7 +224,7 @@ save, an Advanced disclosure; buttons pinned at the bottom. Export sizes limit t
 `screencapture -l <n>` (a sheet does not draw into `cacheDisplay`).
 **0.14.1** The library's Text tab shows one group at a time (`TextLibrarySection`: Styles / Presets / Shapes / Stickers, own tab buttons that
 share the panel's width — a `.segmented` Picker asked for more width than the panel and pushed the column out; `MACPLAYER_TEXT_SECTION` for snapshots).
-**0.25.3 Object removal removed.** The maintainer no longer needs it: commits 0.24.0–0.25.2 (LaMa inpainting, SAM 2.1 picking, `FillFinish`, `InspectorErase`) were reverted; code is identical to 0.23.7 apart from the version. Tags/releases v0.24.0–v0.25.2 stay on GitHub for reference.
+**0.25.3 Object removal removed.** The maintainer no longer needs it: commits 0.24.0–0.25.2 (LaMa inpainting, SAM 2.1 picking, `FillFinish`, `InspectorErase`) were reverted; code is identical to 0.23.7 apart from the version. Their tags and GitHub releases were deleted; the commits stay in `main`'s history (`6a9b765`, `688119b`, `a7b7df7`, `a008b01`).
 **0.23.7** PiP ±10 s now hide only under 300 pt (was 380): the maintainer's usual 373-pt window showed `⏮ ⏸ ⏭` and took ⏮ ⏭ for the
 old 10 s buttons ("I don't see the video buttons"). Dev aid `MACPLAYER_PIP_NARROW=<pt>` for the `pipsteps` narrow picture.
 
