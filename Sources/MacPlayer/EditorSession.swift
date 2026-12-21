@@ -141,23 +141,6 @@ final class EditorSession: NSObject, ObservableObject {
     /// can be seen on all of it; `photoCropRatio` is the shape the frame is kept in (width / height in pixels), nil for free.
     @Published var photoCropAdjusting = false
     @Published var photoCropEditing = false
-    /// Removing things from the photo (0.24.0): what is painted but not removed yet, the brush (radius as a share of the photo's
-    /// shorter side), and how far a removal has got (nil when none runs).
-    /// What is marked for the next Remove (0.24.1: picked things and strokes, to remove or to keep).
-    @Published var eraseDraft = EraseStep(strokes: [])
-    @Published var eraseMode: EraseMode = ObjectSelector.isAvailable ? .pick : .brush
-    @Published var eraseKeep = false
-    /// What the picks select, coloured, at a preview size (red: to remove, green: to keep), for the draft it was made for.
-    @Published var eraseOverlay: (draft: EraseStep, image: CGImage)?
-    @Published var eraseSelecting = false
-    /// The next click starts another thing (instead of adding to the last one).
-    var eraseNewPick = true
-    var eraseStrokeKeep = false
-    @Published var eraseBrush: Double = 0.03
-    @Published var eraseProgress: Double?
-    /// The preview's photo with the removals done, for these steps.
-    var erasedBase: (steps: [EraseStep], image: CIImage)?
-    var eraseWorking: [EraseStep]?
     @Published var photoCropRatio: Double?
     /// An animated picture (GIF, animated PNG or WebP): when its frames change, the frames as drawn now (with the edit), and whether they are playing.
     var photoAnimation: PhotoLoader.Animation?
@@ -761,15 +744,14 @@ final class EditorSession: NSObject, ObservableObject {
     }
 }
 
-enum InspectorTab: String, CaseIterable { case clips, picture, erase, color, mask, effects, timing, transitions, layers, audio, text, subtitles, export
-    /// The tools of each kind of project: a photo has no timeline, sound or subtitles (its layers are logos); only a photo removes things.
-    static func tabs(for kind: ProjectKind) -> [InspectorTab] { kind == .photo ? [.picture, .erase, .color, .mask, .effects, .layers, .text, .export] : allCases.filter { $0 != .erase } }
+enum InspectorTab: String, CaseIterable { case clips, picture, color, mask, effects, timing, transitions, layers, audio, text, subtitles, export
+    /// The tools of each kind of project: a photo has no timeline, sound or subtitles (its layers are logos).
+    static func tabs(for kind: ProjectKind) -> [InspectorTab] { kind == .photo ? [.picture, .color, .mask, .effects, .layers, .text, .export] : allCases }
     var title: String {
         switch self {
         case .clips: return L("Clips")
         case .layers: return L("Layers")
         case .picture: return L("Picture")
-        case .erase: return L("Remove Objects")
         case .color: return L("Colour")
         case .mask: return L("Cut-out")
         case .effects: return L("Effects")

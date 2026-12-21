@@ -119,16 +119,13 @@ extension EditorSession {
         if colorCompare { look.color = ColorAdjust() }
         let overlays = source.overlays.filter { !CanvasLift.contains($0.id) }      // a thing being dragged is drawn by the editor until the drop
         if photoCropEditing { look.crop = .full; look.canvas = .source }          // the whole picture, so the frame has all of it to sit on
-        // Painting what to remove (0.24.0): the photo as it came, upright, whole, with nothing on it, so the strokes are where they look.
-        let erasing = photoEraseEditing
-        if erasing { look.crop = .full; look.canvas = .source; look.rotation = 0; look.flipHorizontal = false; look.flipVertical = false }
         let logos = PhotoLogo.load(source.overlayClips.filter { !CanvasLift.contains($0.id) }) { [weak self] path in
             if let i = self?.photoLogoCache[path] { return i }
             let i = PhotoLogo.readImage(path); self?.photoLogoCache[path] = i; return i
         }
         final class Job: @unchecked Sendable { let base: PhotoLoader.Loaded; let look: VideoLook; let overlays: [TextOverlay]; let logos: [PhotoLogo]
             init(_ b: PhotoLoader.Loaded, _ l: VideoLook, _ o: [TextOverlay], _ g: [PhotoLogo]) { base = b; look = l; overlays = o; logos = g } }
-        let job = Job(erasedPreview(base), look, erasing ? [] : overlays, photoCropEditing || erasing ? [] : logos)
+        let job = Job(base, look, overlays, photoCropEditing ? [] : logos)
         let frames = photoFrameBases
         if frames.count > 1 { photoFrames = [] }          // the one edited frame shows at once; the animation comes back when all frames are drawn
         final class Frames: @unchecked Sendable { let list: [CIImage]; init(_ l: [CIImage]) { list = l } }
@@ -164,144 +161,8 @@ extension EditorSession {
     // MARK: Cropping on the picture
 
     /// The frame is drawn when a photo is open on its Picture tool and the frame is switched on.
-    // MARK: Removing things (0.24.0)
-
-    /// The person is painting what to remove (the Remove Objects tool of a still photo).
-    var photoEraseEditing: Bool { isPhoto && activeTool == .erase && photoAnimation == nil }
-
-    /// The steps done so far.
-    var eraseSteps: [EraseStep] { project.look.erase ?? [] }
-
-    /// The preview's base with the removals done: ready → that; not yet → the last one ready (or the photo), and the work starts.
-    func erasedPreview(_ base: PhotoLoader.Loaded) -> PhotoLoader.Loaded {
-        let steps = canvasProject.look.erase ?? []
-        guard !steps.isEmpty, photoAnimation == nil, let url = sourceURL else { return base }
-        if let e = erasedBase, e.steps == steps { var b = base; b.image = e.image; return b }
-        startErase(steps, url: url, previewSize: base.image.extent.size)
-        if let e = erasedBase, steps.starts(with: e.steps) { var b = base; b.image = e.image; return b }
-        return base
-    }
-
-    private func startErase(_ steps: [EraseStep], url: URL, previewSize: CGSize) {
-        guard eraseWorking != steps else { return }
-        eraseWorking = steps
-        eraseProgress = 0
-        Task.detached(priority: .userInitiated) { [weak self] in
-            let done = try? PhotoErase.cleaned(source: url, steps: steps) { p in
-                Task { @MainActor in if self?.eraseWorking == steps { self?.eraseProgress = p } }
-                return true
-            }
-            // The preview's size: the finished photo made as small as the preview copy.
-            var small: CIImage?
-            if let done {
-                let k = Double(previewSize.width) / Double(max(1, done.width))
-                let full = CIImage(cgImage: done)
-                small = k < 0.999 ? full.applyingFilter("CILanczosScaleTransform", parameters: [kCIInputScaleKey: k, kCIInputAspectRatioKey: 1]) : full
-            }
-            await MainActor.run {
-                guard let self, self.eraseWorking == steps else { return }
-                self.eraseWorking = nil; self.eraseProgress = nil
-                if let small { self.erasedBase = (steps, small.transformed(by: CGAffineTransform(translationX: -small.extent.minX, y: -small.extent.minY))) }
-                else { self.flash(L("The objects could not be removed from this photo."), error: true) }
-                self.renderPhoto()
-            }
-        }
-    }
-
-    /// A stroke painted on the photo (fractions of the upright photo, radius of the brush now), to remove or to keep.
-    func beginEraseStroke(at p: EraseDot) {
-        eraseStrokeKeep = eraseKeep
-        let stroke = EraseStroke(points: [p], radius: eraseBrush)
-        if eraseKeep { eraseDraft.keepStrokes.append(stroke) } else { eraseDraft.strokes.append(stroke) }
-    }
-    func continueEraseStroke(to p: EraseDot) {
-        func extend(_ list: inout [EraseStroke]) {
-            guard var last = list.popLast() else { return }
-            if let q = last.points.last, abs(q.x - p.x) + abs(q.y - p.y) < 0.002 { list.append(last); return }
-            last.points.append(p); list.append(last)
-        }
-        if eraseStrokeKeep { extend(&eraseDraft.keepStrokes) } else { extend(&eraseDraft.strokes) }
-    }
-
-    /// A click on the photo in Pick mode: adds to the thing being picked (or takes a part away, `subtract`), or starts another one.
-    func eraseClick(at p: EraseDot, subtract: Bool, newThing: Bool) {
-        let click = EraseClick(x: p.x, y: p.y, on: !subtract)
-        if newThing || eraseNewPick || eraseDraft.picks.last?.keep != eraseKeep || (eraseDraft.picks.last?.clicks.count ?? 0) >= ObjectSelector.maxPoints {
-            guard !subtract else { return }          // nothing picked yet to take a part from
-            eraseDraft.picks.append(ErasePick(clicks: [click], keep: eraseKeep))
-        } else {
-            eraseDraft.picks[eraseDraft.picks.count - 1].clicks.append(click)
-        }
-        eraseNewPick = false
-        refreshEraseOverlay()
-    }
-
-    /// The next click picks another thing.
-    func eraseStartNewThing() { eraseNewPick = true }
-
-    /// Takes back the last click (or, with no clicks, the last stroke).
-    func eraseUndoMark() {
-        if !eraseDraft.picks.isEmpty {
-            eraseDraft.picks[eraseDraft.picks.count - 1].clicks.removeLast()
-            if eraseDraft.picks.last?.clicks.isEmpty == true { eraseDraft.picks.removeLast(); eraseNewPick = true }
-            refreshEraseOverlay()
-        } else if !eraseDraft.keepStrokes.isEmpty, eraseKeep || eraseDraft.strokes.isEmpty { eraseDraft.keepStrokes.removeLast() }
-        else if !eraseDraft.strokes.isEmpty { eraseDraft.strokes.removeLast() }
-    }
-
-    /// Works out what the picks select (the selection model, on this Mac) and colours it for the photo.
-    func refreshEraseOverlay() {
-        let draft = eraseDraft
-        guard !draft.picks.isEmpty, let url = sourceURL else { eraseOverlay = nil; eraseSelecting = false; return }
-        let steps = eraseSteps
-        eraseSelecting = true
-        Task.detached(priority: .userInitiated) { [weak self] in
-            var image: CGImage?
-            if let base = try? PhotoErase.base(source: url, steps: steps) {
-                let k = min(1, 1400 / Double(max(base.width, base.height)))
-                let w = max(1, Int(Double(base.width) * k)), h = max(1, Int(Double(base.height) * k))
-                var rgba = [UInt8](repeating: 0, count: w * h * 4)
-                for pick in draft.picks {
-                    guard let m = try? PhotoErase.pickMask(pick, base: base, source: url, steps: steps, width: w, height: h) else { continue }
-                    let c: (UInt8, UInt8, UInt8) = pick.keep ? (52, 199, 89) : (255, 59, 48)
-                    for i in 0..<m.count where m[i] != 0 { rgba[i * 4] = c.0; rgba[i * 4 + 1] = c.1; rgba[i * 4 + 2] = c.2; rgba[i * 4 + 3] = 255 }
-                }
-                if let provider = CGDataProvider(data: Data(rgba) as CFData) {
-                    image = CGImage(width: w, height: h, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: w * 4, space: CGColorSpace(name: CGColorSpace.sRGB)!,
-                                    bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.premultipliedLast.rawValue), provider: provider, decode: nil,
-                                    shouldInterpolate: true, intent: .defaultIntent)
-                }
-            }
-            await MainActor.run {
-                guard let self, self.eraseDraft == draft else { return }
-                self.eraseSelecting = false
-                if let image { self.eraseOverlay = (draft, image) }
-                else { self.eraseOverlay = nil; self.flash(L("The object could not be selected. Paint over it with the brush instead."), error: true) }
-            }
-        }
-    }
-
-    /// Removes what is marked: one step, one undo.
-    func applyErase() {
-        guard !eraseDraft.isEmpty, eraseProgress == nil else { return }
-        let step = eraseDraft
-        clearErasePending()
-        edit(L("Remove Objects")) { $0.look.erase = ($0.look.erase ?? []) + [step] }
-    }
-
-    func clearErasePending() { eraseDraft = EraseStep(strokes: []); eraseOverlay = nil; eraseSelecting = false; eraseNewPick = true }
-
-    /// Back to the photo as it came (every removal undone at once; one undo brings them back).
-    func restoreErasedPhoto() {
-        guard !eraseSteps.isEmpty else { return }
-        clearErasePending()
-        edit(L("Restore Original Photo")) { $0.look.erase = nil }
-    }
-
     func updateCropEditing(tool: InspectorTab? = nil, adjusting: Bool? = nil) {
         let editing = isPhoto && (tool ?? activeTool) == .picture && (adjusting ?? photoCropAdjusting)
-        // Into or out of the Remove Objects tool the picture is drawn another way (whole and upright while painting).
-        if let tool, (tool == .erase) != (activeTool == .erase) { DispatchQueue.main.async { [weak self] in self?.renderPhoto() } }
         guard editing != photoCropEditing else { return }
         photoCropEditing = editing
         renderPhoto()

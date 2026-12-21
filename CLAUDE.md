@@ -224,75 +224,7 @@ save, an Advanced disclosure; buttons pinned at the bottom. Export sizes limit t
 `screencapture -l <n>` (a sheet does not draw into `cacheDisplay`).
 **0.14.1** The library's Text tab shows one group at a time (`TextLibrarySection`: Styles / Presets / Shapes / Stickers, own tab buttons that
 share the panel's width — a `.segmented` Picker asked for more width than the panel and pushed the column out; `MACPLAYER_TEXT_SECTION` for snapshots).
-**0.25.2 Covered parts of kept things, cleaner fills.** `PhotoErase.masks`: a picked keep gives up `keepShrink` 1.6 × the small
-growth where it meets a removed thing's raw SAM mask, and `keepShrinkOver` 12 × where the removed thing lies ON it (removed ∧ the keep
-closed by `keepCloseShare` 4 % of the short side): a hand on a sleeve shades it well past the hand, and that shade stayed as a dark patch
-with a hard edge; 12 × only there, because 5 × everywhere brought back red streaks along sleeves that merely border an arm. Painted keep
-strokes stay exact. `EraseMask.fillingSmallHoles` adds unmarked islands ≤ (`holeShare` 2 % of the short side)² enclosed by the fill (a
-strand of hair between two picked people stayed as a dark speck). `LaMaInpainter`: `keepBand` 3 % (was 1.5 %; a pink blob beside a
-kept hand in 9656); the band is hidden only next to hole parts OUTSIDE the kept thing (`keepClose`). `crops`: groups whose marks overlap
-are one; groups whose crops overlap are merged only when the joint crop is ≤ `mergeGrowth` 1.5 × the larger one (else filled apart, small
-first, each seeing the others' marks as hole and the earlier ones filled): one crop of a whole 24 MP photo was enlarged ×7 and left a
-bright spot on 9676's sleeve, while fully separate crops lost context for a foot next to an arm (dark smudge). `FillFinish`: `calm`
-(step 0b) turns the fill's detail below `calmBand` 6 × the enlargement DOWN to the photo's own amount nearby (masked blur over
-`calmReach` 8 × that), luma and colour separately (LaMa's 800-px brush marks became painted blotches and colour specks over bokeh);
-`matchKept` (step 0, hole inside a keep: coarse colour from the keep, per-pixel hue gate `keptHue` 0.2); a texture `addDetail` pass
-(band-pass between grain radius and 2 × enlargement, `textureCap` 24, sources keep only, targets within `textureReach` 50 × enlargement).
-Tried and dropped: an automatic shadow grab next to picked things (dark pixels within reach bounded by light ones): it also took a dark
-pot base between an arm and the floor; shadows are painted with the brush instead. A second LaMa pass in a closer crop (dark void);
-texture band everywhere (shards in bokeh); shifted/wider crop for 9656's fan (same). The probe decodes with `PhotoErase.original` like
-the app (CGImageSource decoding differed by 30 dB PSNR, so earlier probe tuning did not carry over). In-app checks: build the debug app
-with `swift build --build-path <dir> -Xswiftc -O` (plain debug took 632 s for 9676 and the save timed out).
-`PhotoErase.cacheKey` starts with `method` ("fill-0.25.2-r7"): BUMP IT whenever the same marks give a different picture — the
-`macplayer-erased` cache survives updates, so 0.25.1's fills were shown again by the 0.25.2 debug app (found in the in-app check).
-**0.25.1 Cleaner removals.** `PhotoErase.masks`: keep picks first; a remove pick is grown by max(0.5 % of short side, √area ×
-`pickGrowBySize` 0.06, env `MACPLAYER_PICK_GROW`) — a blurred person's soft rim is not in the SAM mask and was drawn back as a ghost; then
-− keep. `LaMaInpainter`: keep pixels within `keepBand` (1.5 % of short side, env `MACPLAYER_KEEP_BAND`) of the hole are hidden from the network
-(it saw the kept sleeve's edge and drew a red sleeve on into the hole); they go back unchanged. `FillFinish`: the seam colour match is REMOVED
-(a ring touching a kept red sleeve tinted the fill teal); grain = PatchMatch on coarse look + local detail amount (`detailMatch` 108), each
-copied step capped ±`grainCap` 8, band radius ≤ `detailMaxRadius` 2 px (wider pasted swirls into bokeh), scaled to no more than the photo's own
-detail around the hole (masked blur of |high-pass| over source pixels, radius 8r); rim ramp = `rampWidth` 2 × enlargement (was 0.75; hard
-seam across a cushion). Env `MACPLAYER_DETAIL_STRENGTH/BAND/MAXR/MATCH`, `MACPLAYER_GRAIN_CAP`, `MACPLAYER_RAMP` are for tuning with the probe.
-**0.25.0 Pick/keep objects, finished fills.** Core: `EraseClick{x,y,on}`, `ErasePick{clicks, keep}`, `EraseStep{strokes, picks, keepStrokes}`
-(decodeIfPresent; a strokes-only step encodes exactly as 0.24.0 so projects and `macplayer-erased` cache keys are unchanged); `EraseStep.parse`
-(probe/debug text: `x,y;…@r` stroke, `k:` keep stroke, `p:x,y,+;x,y,-` pick, `kp:` keep pick, `|` marks, `&` steps); `EraseMask.dilate`.
-`FillFinish.finish` (per LaMa crop, full res): seam colour (masked-blur difference in a ring outside the hole spread inwards by normalised
-blur), detail (PatchMatch from hole pixels to known pixels comparing the fill's low-pass with the photo's low-pass, 3×3 samples; adds the
-matched pixel's high-pass; band radius = `detailBand` 2.0 × enlargement — 1× too faint, 3× patchy), rim ramp ~0.75 × enlargement, keep pixels
-never change. A second LaMa pass at ~1:1 over the seam band was tried and REMOVED (it drew a dark smooth ghost of the removed arm). Media
-`ObjectSelector` (SAM 2.1 Small, Apple Core ML: encoder 1024² once per picture key, prompt encoder + mask decoder per click set ≤14 points,
-best of 3 masks, logits bilinear-upscaled, > 0). Models in `Models/SAM2/*.mlmodelc`, else env `MACPLAYER_SAM_MODELS`, else DEBUG
-`Resources/Models/SAM2/*.mlpackage` (NOT in git; `Scripts/fetch_sam_model.sh` pins revision 883f5787…, `Scripts/compile_sam_models.swift`,
-`LICENSE-SAM2.txt`, `SAM2.source.json`). `PhotoErase.masks(step, on:key:)` = strokes ∪ dilated remove picks (0.5 % of short side) − keep;
-`apply(_:to:key:)` keys SAM by `stepKey(photoKey, steps before)`; `base/original/photoKey/pickMask`. `LaMaInpainter.fill(_:mask:keep:)` works in
-an RGBA byte buffer (`PixelBuffer`), `infer` (Lanczos back to crop size), then `FillFinish`. App: `EraseMode {pick, brush}`, session
-`eraseDraft/eraseMode/eraseKeep/eraseOverlay/eraseSelecting`, `eraseClick(subtract: ⌥, newThing: ⇧)`, `eraseUndoMark`, `refreshEraseOverlay`
-(SAM masks at ≤1400 px coloured red/green); `EraseBrushView` draws overlay, strokes, click dots. Debug steps `erasemode:pick|brush|remove|keep`,
-`eraseclick:x,y[,alt|shift]/…`. Probe: `erase … "<marks>" [mask.png]`, `segment <photo> <png> "x,y,+|x,y,-"`. test.sh isolates
-`ObjectSelectorTests` with the other model suites.
-
-**0.24.0 Remove objects from photos.** Core `Inpaint.swift`: `EraseStroke`/`EraseDot` (fractions of the upright photo, radius share of
-the shorter side), `EraseStep` (one press of Remove), `EraseMask.rasterize/bounds`, `RGBImage`, `Inpainter` (multi-scale PatchMatch completion,
-deterministic; kept only as the fallback: tried first at the maintainer's request and it left flat/blurred patches on real photos).
-`VideoLook.erase: [EraseStep]?` (decodeIfPresent, in `changesPicture`). Media `LaMaInpainter`: LaMa (big-lama) Core ML, 800×800 BGRA + L8 mask
-(255 = fill), `computeUnits .all`; `crops` groups painted pixels on an 8-px grid (near = 3 cells) → each group cut with `contextScale` 1.3×
-its size (≥512 px; 2× blurred a 1700-px arm), scaled to 800, filled, scaled back, blended with a Gaussian-soft mask; groups whose crops overlap
-are merged; everything outside the mask is untouched. `PhotoErase.apply` (LaMa, else `Inpainter`), `mask` (grown by 0.4 % of the short side),
-`cleaned(source:steps:)` = full-size upright result cached in memory (3) and `tmp/macplayer-erased/<fnv>.png`; `PhotoRenderer.export` uses
-it as the base before crop/colour, so preview = export. App: `InspectorTab.erase` (photo projects only; `tabs(for: .video)` excludes it),
-`ErasePane` (InspectorErase.swift: brush size, Remove (Return), Clear Painting, Restore Original Photo, progress), `EraseBrushView` over
-`PhotoHostView` (takes the mouse only while `photoEraseEditing`; strokes drawn in one 45 % red transparency layer clipped to the photo; brush
-ring), session `erasePending/eraseBrush/eraseProgress/erasedBase`, `applyErase` (one undo "Remove Objects"), `restoreErasedPhoto`;
-`renderPhoto` shows the photo whole and upright with no texts/logos while painting, and uses `erasedPreview` (the cleaned photo scaled to the
-preview). Model files: `Resources/Models/LaMa.mlpackage` is NOT in git (weight.bin 215 MB > GitHub's limit): `Scripts/fetch_inpaint_model.sh`
-fetches revision 5ed76e37… of huggingface.co/mlboydaisuke/LaMa-CoreML and checks SHA-256 (also run by `build_app.sh`);
-`Scripts/compile_inpaint_model.swift` compiles it into the app; `LaMa.source.json`, `LICENSE-LaMa.txt` (Apache-2.0) ship with it. Release
-DMG ~227 MB. `Scripts/test.sh` runs `PhotoEraseTests` with the vocal suite (alongside, a timing export test went over 5 s).
-Vision instance masks (person/foreground) were tried for tap-to-select: they merged the baby and the adult's arm into one, so not used.
-Debug: `MACPLAYER_DEV_NEWPROJECT` now makes a photo project from a photo; `MACPLAYER_DEV_DO` steps `erasetool`,
-`erasepaint:x,y;x,y@r/…` (through `EraseBrushView`'s own mouse handlers), `eraserun`, `photosave:<folder>:<name>`, `winshot:<png>`;
-`macplayer-probe erase <photo> <new.png> "<strokes>" [mask.png]` (release builds need `MACPLAYER_LAMA_MODEL=<package or mlmodelc>`).
-
+**0.25.3 Object removal removed.** The maintainer no longer needs it: commits 0.24.0–0.25.2 (LaMa inpainting, SAM 2.1 picking, `FillFinish`, `InspectorErase`) were reverted; code is identical to 0.23.7 apart from the version. Tags/releases v0.24.0–v0.25.2 stay on GitHub for reference.
 **0.23.7** PiP ±10 s now hide only under 300 pt (was 380): the maintainer's usual 373-pt window showed `⏮ ⏸ ⏭` and took ⏮ ⏭ for the
 old 10 s buttons ("I don't see the video buttons"). Dev aid `MACPLAYER_PIP_NARROW=<pt>` for the `pipsteps` narrow picture.
 
